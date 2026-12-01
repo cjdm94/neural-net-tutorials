@@ -152,47 +152,7 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 .modal .here { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .modal .num { font-family: var(--font-code); font-size: 14px; }
 .modal .c-h { color: var(--h-1); } .modal .c-b { color: var(--b-1); } .modal .c-w { color: var(--wh-1); } .modal .c-n { color: var(--fg); }
-/* weight-gradient totals, pinned to the bottom of the window */
-body { padding-bottom: 84px; }
-.totals { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: rgba(255,255,255,0.94); backdrop-filter: blur(6px); border-top: 1px solid var(--rule); box-shadow: 0 -6px 20px rgba(24,32,44,0.08); }
-.totals .in { max-width: 1500px; margin: 0 auto; flex-wrap: nowrap; padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); display: flex; gap: 10px 16px; align-items: center; }
-.totals .ttl { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
-.tot-w { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; gap: 3px 10px; align-items: center; background: var(--panel); border: 1px solid var(--rule); border-left: 4px solid var(--c); border-radius: 8px; padding: 6px 10px; cursor: pointer; text-align: left; color: inherit; font: inherit; }
-.tot-w:hover { border-color: var(--muted); border-left-color: var(--c); }
-.tot-w .nm { font-family: var(--font-math); font-size: 16px; }
-.tot-w .v { font-family: var(--font-code); font-size: 14px; color: var(--bwd); text-align: right; }
-.tot-w .v.unk { color: var(--faint); }
-.tot-w .cnt { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); }
-.tot-w .pips { display: flex; gap: 2px; flex: 1; }
-.tot-w .pips i { flex: 1; height: 5px; border-radius: 2px; background: var(--panel-2); max-width: 22px; }
-.tot-w .pips i.on { background: var(--bwd); }
-/* a weight copy's gradient flying down into its running total */
-.fly { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; font-family: var(--font-code); font-size: 12px; font-weight: 500; color: var(--g-ink); background: var(--s-grad); border: 1px solid var(--g-line); border-radius: 5px; padding: 2px 7px; white-space: nowrap; box-shadow: 0 4px 14px rgba(224,168,0,0.3); }
-.tot-w.bump { animation: totBump 0.7s ease-out; }
-.tot-w.bump .v { animation: totPop 0.7s ease-out; }
-@keyframes totBump { 0% { background: rgba(212,56,43,0.16); } 100% { background: var(--panel); } }
-@keyframes totPop { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
-@media (max-width: 900px) { .totals .ttl { display: none; } .totals .in { gap: 8px; } }
-@media (max-width: 520px) { .tot-w .pips { display: none; } .tot-w .nm { font-size: 14px; } }
-.tot-w.final { box-shadow: inset 0 0 0 1px rgba(212,56,43,0.35); }
-/* chain-rule bar fixed under the graph */
 .col { display: grid; gap: 12px; min-width: 0; align-content: start; }
-.rule { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 14px; min-height: 92px; }
-.rule.on { border-color: rgba(176,116,0,0.5); }
-.rule .lead { display: grid; gap: 4px; align-content: center; min-width: 0; }
-.rule .hd { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cur); }
-.rule .eq { font-family: var(--font-math); font-size: 18px; white-space: nowrap; }
-.rule .terms { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
-.rule .term { background: var(--panel-2); border-radius: 8px; padding: 6px 10px; display: grid; gap: 2px; align-content: center; }
-.rule .op { align-self: center; font-family: var(--font-math); font-size: 20px; color: var(--muted); }
-.rule .via { font-size: 11.5px; color: var(--muted); }
-.rule .num { font-family: var(--font-code); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-.rule .gr { color: var(--bwd); }
-.rule .lc { color: var(--fwd); }
-.rule .tot { margin-left: auto; align-self: center; font-family: var(--font-code); font-size: 15px; white-space: nowrap; background: var(--stage); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 12px; }
-.rule .tot b { color: var(--bwd); font-weight: 500; }
-.rule .wait { color: var(--cur); }
-.rule .empty { align-self: center; font-size: 13px; color: var(--muted); }
 .stepf { font-family: var(--font-math); font-size: 24px; text-anchor: middle; fill: var(--muted); }
 .stepf.vals { font-family: var(--font-code); font-size: 17px; }
 .stepf .fp { cursor: pointer; }
@@ -278,14 +238,12 @@ body { padding-bottom: 84px; }
         <button type="button" class="btn" id="zFit">Fit</button>
       </div>
     </div>
-    <section class="rule" id="rule" aria-live="polite" aria-label="Chain rule for the node being set"></section>
     </div>
   </div>
 
 </div>
 
 <div class="modal" id="modal" hidden><div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button type="button" class="modal-x" id="modalX" aria-label="Close">&#xd7;</button><div id="modalBody"></div></div></div>
-<footer class="totals" aria-label="Gradient totals for the shared weight matrices"><div class="in" id="totals"></div></footer>
 
 <script>
 (() => {
@@ -405,7 +363,7 @@ function build(c) {
       L('lo' + t, 'L' + t);
     }
   }
-  // Each shared matrix's gradient is the sum over its per-step copies. Shown in the totals bar, not as graph nodes.
+  // Each shared matrix's gradient is the sum over its per-step copies. Not shown as graph nodes.
   const steps = [...Array(T).keys()];
   const S = {
     wx: { sym: 'W_xh', copies: steps.map(t => 'wx' + t) },
@@ -942,36 +900,6 @@ function flowIn(id) {
     nextFrame(step);
   });
 }
-/* ---------- chain-rule bar ---------- */
-let ruleId = null;
-const ruleEl = $('#rule');
-const gs = id => `<span class="gr">${H(gsym(id))}</span>`;
-function ruleHtml(id) {
-  const n = G.N[id], has = !!done[id];
-  const res = has ? `<b>${esc(fmt(n.g))}</b>` : '<span class="wait">\u2026 flowing in</span>';
-  const tot = `<div class="tot">${H(gsym(id))} = ${res}</div>`;
-  const lead = eq => `<div class="lead"><div class="hd">Chain rule \u00b7 ${H(n.sym)}</div><div class="eq">${eq}</div></div>`;
-  if (n.konst != null)
-    return lead(`${gs(id)} = 1`) + `<div class="terms"><div class="term"><div class="via">L is the sum of the per-step losses, so backprop starts here with 1.</div></div></div>` + tot;
-  // general form: one term per node this one feeds into
-  let s = lead(`${gs(id)} = ${n.feeds.map(f => `${gs(f.c)} \u00b7 <span class="lc">\u2202${H(G.N[f.c].sym)}/\u2202${H(n.sym)}</span>`).join(' + ')}`);
-  s += '<div class="terms">' + n.feeds.map((f, i) => {
-    const c = G.N[f.c], term = c.g * f.fv;
-    const local = f.fs === '1' ? '1' : H(f.fs);
-    const localNum = f.fs === '1' ? '1' : (f.fn || fmt(f.fv));
-    const isExpr = /^\(.*[\u2212+].*\)$/.test(localNum.replace(/^\(\u2212/, '('));
-    return (i ? '<span class="op">+</span>' : '') + `<div class="term"><div class="via">via ${H(c.sym)}: <span class="lc">\u2202${H(c.sym)}/\u2202${H(n.sym)}</span> = <span class="lc">${local}</span></div>
-      <div class="num"><span class="gr">${esc(fmt(c.g))}</span> \u00d7 <span class="lc">${esc(localNum)}</span>${isExpr ? ` = <span class="gr">${esc(fmt(c.g))}</span> \u00d7 <span class="lc">${esc(fmt(f.fv))}</span>` : ''} = <span class="gr">${esc(fmt(term))}</span></div></div>`;
-  }).join('') + '</div>';
-  return s + tot;
-}
-function renderRule() {
-  const on = !!(ruleId && G.N[ruleId]);
-  ruleEl.classList.toggle('on', on);
-  ruleEl.innerHTML = on ? ruleHtml(ruleId)
-    : `<div class="lead"><div class="hd">Chain rule</div></div><div class="empty">Press <b>Set next gradient</b> to see how each node's gradient is computed.</div>`;
-}
-
 // After h_n is set, one click sets its side branches in turn: the W_hh copy, W_xh*x_n, then the W_xh copy.
 const groupOf = id => { const m = /^(wh|a|wx)(\d+)$/.exec(id); return m ? ['wh', 'a', 'wx'].map(k => k + m[2]).filter(x => G.N[x]) : [id]; };
 async function setNext() {
@@ -993,7 +921,7 @@ async function setNext() {
 async function stepOne(id, alive) {
   if (isDeriv(id)) { boost = 1; return derivStep(id, alive); }
   boost = isFast(id) ? 2 : 1;
-  sel = id; ruleId = id; renderAll();
+  sel = id; renderAll();
   await goTo(id);
   if (!alive()) return;
   const nd = G.N[id];
@@ -1013,14 +941,7 @@ async function stepOne(id, alive) {
     }
   }
   done[id] = true; flash = id;
-  const isW = G.S[nd.kind];
-  if (isW) inFlight.add(id); // hold it out of the running total until it lands there
   renderAll();
-  if (isW) {
-    await flyToTotal(id);
-    if (!alive()) return;
-    inFlight.delete(id); renderTotals(); bumpTotal(nd.kind);
-  }
 }
 // Build the h-gradient sum in a box under the node: each gradient and weight value is copied in from its node,
 // then the result is copied up into the node's grad strip.
@@ -1087,38 +1008,10 @@ async function passFly(id) {
     el.setAttribute('transform', `translate(${x},${y})`);
   });
 }
-// Copies whose gradient is set on the graph but still travelling to the totals bar.
-const inFlight = new Set();
-// Carry a copy's gradient from its grad strip down to its matrix's running total.
-function flyToTotal(id) {
-  const n = G.N[id], card = document.querySelector(`#totals [data-tot="${n.kind}"] .v`);
-  if (!card || reduced) return Promise.resolve();
-  const r = svg.getBoundingClientRect(), gy = nTop(n) + LBH + SH + SH / 2;
-  const x0 = r.left + view.tx + n.x * view.k, y0 = r.top + view.ty + gy * view.k;
-  const el = document.createElement('div');
-  el.className = 'fly'; el.textContent = fmt(n.g);
-  document.body.appendChild(el);
-  const w = el.offsetWidth, h = el.offsetHeight, cr = card.getBoundingClientRect();
-  const x1 = cr.right - w, y1 = cr.top + cr.height / 2 - h / 2;
-  const sx = clamp(x0 - w / 2, r.left, r.right - w), sy = clamp(y0 - h / 2, r.top, r.bottom - h);
-  const mx = (sx + x1) / 2, my = Math.min(sy, y1) - 60; // arc up a little before dropping in
-  const D = 850 / speed();
-  const anim = el.animate([
-    { transform: `translate(${sx}px,${sy}px) scale(1.15)`, opacity: 1 },
-    { transform: `translate(${mx}px,${my}px) scale(1.1)`, opacity: 1, offset: 0.35 },
-    { transform: `translate(${x1}px,${y1}px) scale(0.9)`, opacity: 0.9 },
-  ], { duration: D, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' });
-  waapi.add(anim); if (paused) anim.pause();
-  return Promise.race([anim.finished, wait(D + 120)]).catch(() => {}).then(() => { waapi.delete(anim); el.remove(); });
-}
-function bumpTotal(kind) {
-  const b = document.querySelector(`#totals [data-tot="${kind}"]`); if (!b) return;
-  b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
-}
 function startPlay() { if (!cur()) reset(); playing = true; updateButtons(); setNext(); }
 function stopPlay() { playing = false; updateButtons(); }
 let epoch = 0; // bumped by Reset so an animation in progress knows to stop
-function reset() { setPaused(false); stopPlay(); epoch++; busy = false; inFlight.clear(); done = {}; sel = cur(); ruleId = null; renderAll(); goTo(sel); }
+function reset() { setPaused(false); stopPlay(); epoch++; busy = false; done = {}; sel = cur(); renderAll(); goTo(sel); }
 $('#goNext').onclick = () => { stopPlay(); setNext(); };
 $('#playAll').onclick = () => playing ? stopPlay() : startPlay();
 $('#resetAll').onclick = () => reset();
@@ -1128,7 +1021,7 @@ function replayLast() {
   stopPlay();
   const last = [...G.steps].reverse().find(id => done[id]);
   if (!last) return;
-  for (const x of groupOf(last)) { delete done[x]; inFlight.delete(x); }
+  for (const x of groupOf(last)) { delete done[x]; }
   setNext();
 }
 $('#replayLast').onclick = replayLast;
@@ -1221,32 +1114,13 @@ $('#segMode').addEventListener('click', e => { const b = e.target.closest('butto
 $('#reseed').onclick = () => setCfg({ seed: (cfg.seed || 1) + 1 });
 
 function rebuild() {
-  setPaused(false); epoch++; done = {}; inFlight.clear(); busy = false; ruleId = null; G = build(cfg); sel = cur(); save(); renderAll();
+  setPaused(false); epoch++; done = {}; busy = false; G = build(cfg); sel = cur(); save(); renderAll();
   fit(false);
   if (view.k < 0.45) goTo(sel, 0.85);
 }
 
 /* ---------- glue ---------- */
-// Running total for each shared matrix: the sum of the copies whose gradient is set so far.
-function renderTotals() {
-  const W = [['wx', 'var(--n-wx)'], ['wh', 'var(--n-wh)'], ['wy', 'var(--n-wy)']];
-  $('#totals').innerHTML = `<span class="ttl">Weight gradients</span>` + W.map(([key, col]) => {
-    const { sym, copies } = G.S[key], landed = id => done[id] && !inFlight.has(id), k = copies.filter(landed).length, all = copies.length;
-    const sum = copies.reduce((a, id) => a + (landed(id) ? G.N[id].g : 0), 0);
-    const fin = k === all;
-    return `<button type="button" class="tot-w${fin ? ' final' : ''}" style="--c:${col}" data-tot="${key}" title="Go to the next copy of ${sym}">
-      <span class="nm">\u2202L/\u2202${H(sym)}</span><span></span><span class="v${k ? '' : ' unk'}">${k ? esc(fmt(sum)) : '?'}</span>
-      <span class="cnt"><span>${fin ? 'total' : `${k}/${all} copies`}</span><span class="pips">${copies.map(id => `<i class="${landed(id) ? 'on' : ''}"></i>`).join('')}</span></span>
-    </button>`;
-  }).join('');
-}
-// Clicking a total pans to the next copy still to be set (or the earliest copy once all are set).
-$('#totals').addEventListener('click', e => {
-  const b = e.target.closest('[data-tot]'); if (!b) return;
-  const c = G.S[b.dataset.tot].copies, id = c.slice().reverse().find(x => !done[x]) || c[0];
-  select(id); goTo(id, Math.max(view.k, 0.85), true);
-});
-function renderAll() { renderGraph(); updateButtons(); renderRule(); renderTotals(); }
+function renderAll() { renderGraph(); updateButtons(); }
 document.addEventListener('keydown', e => {
   if (!$('#modal').hidden) { if (e.key === 'Escape') closeExplain(); return; }
   if (e.target.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
