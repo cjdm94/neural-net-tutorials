@@ -581,7 +581,7 @@ const nExp = () => G.T > 1 ? G.T + 1 : 1;
 function DP() {
   const T = G.T, x0 = -70, y0 = G_BOTTOM + 24, eqX = x0 + 150, RH = 40;
   const rowY = r => y0 + 70 + r * RH + (r >= 2 * T ? 24 : 0);
-  return { x0, y0, eqX, rowY, W: Math.max(1020, 300 + T * 120), H: 70 + (2 * T + nExp() + 1) * RH + 24 + 24 + 300 };
+  return { x0, y0, eqX, rowY, W: Math.max(1020, 300 + T * 120), H: 70 + (2 * T + nExp() + 1) * RH + 24 + 24 + 430 };
 }
 // expansion line j: h_0 grad in terms of h_{j+1} grad, with j+1 W_hh's; the innermost bracket is h_j's substitution
 function expRHS(j) {
@@ -616,6 +616,11 @@ function derivNote(x, y) {
     ['', `one step multiplies the hidden-state gradient by that same value, and going back ${T} steps multiplies it by W\u2095\u2095 ${T} times: W\u2095\u2095${supNum(T)}.`],
     ['', `Here W\u2095\u2095 = ${fmt(w)}, so h\u2080's gradient is ${fmt(f)}\u00d7 the size of h${subNum(T)}'s. Repeated multiplication is exponential: with |W\u2095\u2095| > 1 the gradient`],
     ['', `grows without bound as the sequence gets longer (exploding), and with |W\u2095\u2095| < 1 it shrinks towards zero (vanishing), so early steps barely learn.`],
+    ['b', 'Why exploding gradients are a problem', 36],
+    ['', `Training moves each weight by its gradient times the learning rate. With exploding gradients, the copies of W\u2095\u2095 far back from the loss get`],
+    ['', `enormous gradients, so one update can throw W\u2095\u2095 far past any sensible value. The loss jumps around instead of going down, and on long`],
+    ['', `sequences the numbers can overflow to infinity or NaN, which wrecks the network. The usual fix is gradient clipping: before each update, if`],
+    ['', `the gradient is bigger than some threshold, scale it down to that size. It keeps its direction, but each step stays a reasonable size.`],
     ['b', 'Why vanishing gradients mean no long-range learning', 36],
     ['', `Each copy of W\u2095\u2095 in the unrolled graph takes its gradient from the hidden-state gradient at its step. When gradients vanish, the copies`],
     ['', `far back from the loss get tiny gradients, while the copies near the loss, on the right, get sizeable ones. W\u2095\u2095 is one shared matrix whose`],
