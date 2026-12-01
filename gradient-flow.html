@@ -967,19 +967,27 @@ async function animateHCalc(id, alive) {
     });
     el.classList.remove('flying');
   };
-  const pop = async it => { const el = add(hcPill(it, it.x, it.y)).firstChild; await tween(200 / sp, e => el.setAttribute('opacity', e)); };
-  // the parts first, then the result (wherever it sits in the line)
-  for (const it of [...L.items.filter(i => !i.res), ...L.items.filter(i => i.res)]) {
+  const pop = async it => { const el = add(hcPill(it, it.x, it.y)).firstChild; await tween(200 / sp, e => el.setAttribute('opacity', e)); return el; };
+  // left to right in reading order; the result's box goes in empty, and its value is filled in once the parts are there
+  let resEl = null;
+  for (const it of L.items) {
     if (!alive()) return;
-    if (it.src) await fly(it, it.src, [it.x, it.y]);
+    if (it.res) resEl = await pop({ ...it, txt: '' });
+    else if (it.src) await fly(it, it.src, [it.x, it.y]);
     else await pop(it);
     if (it.lab) { const lb = add(hcLab(it)).firstChild; lb.setAttribute('opacity', 0); await tween(160 / sp, e => lb.setAttribute('opacity', e)); }
     await wait(90 / sp);
   }
   if (!alive()) return;
   await wait(220 / sp);
-  // the result goes up into the node's grad strip
   const res = L.items.find(i => i.res);
+  // fill in the result's value
+  const resTxt = resEl.querySelector('text');
+  resTxt.textContent = res.txt; resTxt.setAttribute('opacity', 0);
+  await tween(260 / sp, e => resTxt.setAttribute('opacity', e));
+  if (!alive()) return;
+  await wait(260 / sp);
+  // then a copy of it goes up into the node's grad strip
   await fly(res, [res.x, res.y], gradPt(id));
 }
 // A gradient passing back through an id or + op unchanged: a copy of it travels from the node it came from,
