@@ -153,18 +153,10 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 .strip.c2 rect { fill: var(--c-2); } .strip.c2 text .n { fill: #111111; font-weight: 500; }
 .pulse.c { fill: var(--c-1); }
 #goNext .nm { font-family: var(--font-math); font-style: italic; font-size: 15px; }
-/* the key step: the gradient's route back to a weight copy, and a callout that spells it out */
+/* the key step: the gradient's route back to a weight copy */
 .trace { fill: none; stroke: var(--cur); stroke-width: 16; stroke-opacity: 0.3; stroke-linecap: round; stroke-linejoin: round; }
 .trace.set { stroke-width: 12; stroke-opacity: 0.16; }
 .pulse.k { fill: var(--cur); }
-.callout { position: absolute; left: 10px; bottom: 10px; max-width: min(640px, calc(100% - 200px)); background: rgba(255,255,255,0.97); border: 1px solid var(--rule); border-left: 5px solid var(--cur); border-radius: 10px; box-shadow: 0 8px 30px rgba(24,32,44,0.18); padding: 12px 16px 12px 14px; font-size: 14px; line-height: 1.5; color: #2a3340; }
-.callout .kicker { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; color: var(--cur); text-transform: uppercase; }
-.callout .eq { font-family: var(--font-math); font-size: 21px; color: var(--fg); margin: 4px 0 6px; }
-.callout .eq.num { font-family: var(--font-code); font-size: 15px; }
-.callout p { margin: 4px 0; }
-.callout .c-h { color: var(--h-1); font-weight: 600; } .callout .c-c { color: var(--c-1); font-weight: 600; } .callout .c-w { color: var(--fg); font-weight: 600; }
-.callout .tiny { color: var(--bwd); font-weight: 600; }
-@media (max-width: 700px) { .callout { max-width: calc(100% - 20px); bottom: 56px; } }
 /* forward-pass formula boxes above each step */
 .stepbox { fill: rgba(255,255,255,0.9); stroke: var(--rule); stroke-width: 1; }
 .fwd-hd { font-family: var(--font-ui); font-size: 16px; font-weight: 600; letter-spacing: 0.14em; fill: var(--fwd); }
@@ -247,7 +239,6 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
       <g id="world"></g>
     </svg>
     <div class="float tl"><div class="skey" aria-hidden="true"><span><i style="background:var(--s-val);border-color:var(--line)"></i>value</span><span><i style="background:var(--stage);border-color:var(--faint);border-style:dashed"></i>grad</span><span id="skeyGrad"><i style="background:var(--s-grad);border-color:var(--line)"></i>grad set</span><span class="fams"><i style="background:var(--gt-1)"></i><i style="background:var(--gt-2)"></i><i style="background:var(--gt-3)"></i>gates <i style="background:var(--c-1)"></i><i style="background:var(--c-2)"></i><i style="background:var(--c-3)"></i>c <i style="background:var(--h-1)"></i><i style="background:var(--h-2)"></i><i style="background:var(--h-3)"></i>h &#xb7; label, grad, value</span></div></div>
-    <div class="callout" id="callout" hidden></div>
     <div class="emptymsg" id="emptyMsg"><span>Press <b>&#x25b6; Play</b> to build the graph, or <b>Next</b> to add one piece at a time</span></div>
     <div class="float br">
       <button type="button" class="btn" id="zOut" aria-label="Zoom out">&#x2212;</button>
@@ -1275,7 +1266,7 @@ function chainOf(nid) {
   return ids;
 }
 const tracePts = ids => { let pts = []; for (let i = ids.length - 2; i >= 0; i--) pts = pts.concat(backPath(ids[i], ids[i + 1])); return pts; };
-function clearKey() { trace = null; $('#callout').hidden = true; }
+function clearKey() { trace = null; }
 const ptsD = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
 // The route back to every weight copy set so far, in the current phase (phase 1's while the shortcut is cut, then phase 2's).
 function tracesSvg() {
@@ -1287,27 +1278,9 @@ function tracesSvg() {
   if (trace) s += `<path class="trace" d="${ptsD(trace)}"/>`;
   return s;
 }
-function keyCallout(nid) {
-  const k = nid[2], t = +nid.match(/\d+$/)[0], n = t + 1, P2 = ph2(nid), N = G.N;
-  const w = N[nid], b = N['b' + k + t], src = P2 ? N['c' + G.T] : N['h' + n];
-  const gb = P2 ? b.g2 : b.g, gw = P2 ? w.g2 : w.g, gs = src.g, ratio = gb / gs;
-  const Wk = `W<sub>h${k}</sub>`, ht = `<span class="c-h">h<sub>${t}</sub></span>`;
-  const srcN = P2 ? `<span class="c-c">c<sub>${G.T}</sub></span>` : `<span class="c-h">h<sub>${n}</sub></span>`;
-  const via = P2 ? `along the cell state and into the ${k === 'g' ? 'candidate' : k === 'f' ? 'forget' : 'input'} gate` : `through the ${({ o: 'output', f: 'forget', i: 'input', g: 'candidate' })[k]} gate`;
-  let h = `<div class="kicker">Key step${P2 ? ' · cell path' : ''} · how the weight gets its gradient</div>`;
-  h += `<div class="eq">${Wk}<sup>(${t})</sup> grad = ${ht} value × (${Wk}·${ht}) grad</div>`;
-  h += `<p>(${Wk}·${ht}) is the product this weight copy made. Its gradient came back from ${srcN}'s gradient, ${via}: `
-    + `<span class="num">${esc(fmt(gs))} × ${esc(fmt(ratio))} = ${esc(fmt(gb))}</span>.</p>`;
-  h += `<div class="eq num">${Wk}<sup>(${t})</sup> grad = ${esc(fmt(N['h' + t].val))} × ${esc(fmt(gb))} = <span class="${!P2 && Math.abs(gw) < 1e-3 ? 'tiny' : ''}">${esc(fmt(gw))}</span></div>`;
-  h += P2
-    ? `<p>Same rule as in phase 1, but this time the gradient arriving at the product came along the cell state, so it is <b>${esc(fmt(Math.abs(gb / b.g)))}×</b> bigger than the ${esc(fmt(b.g))} it got from the hidden state.</p>`
-    : `<p>${ht}'s value only scales it. The size comes from ${srcN}'s gradient: if that has vanished, this weight copy's gradient vanishes with it, however big ${ht} is. And ${Wk}'s update is the sum of these over every step.</p>`;
-  return h;
-}
 async function keyStep(id, alive) {
   const nid = id.replace(/^2:/, ''), ids = chainOf(nid), pts = tracePts(ids), src = ids[ids.length - 1];
   sel = nid; trace = pts; renderAll();
-  $('#callout').innerHTML = keyCallout(nid); $('#callout').hidden = false;
   // 1. see the whole route back, from where the gradient came from to the weight copy
   const xs = ids.map(x => G.N[x].x), ys = ids.map(x => G.N[x].y);
   await frameTo(Math.min(...xs) - 400, Math.max(...xs) + 200, Math.min(...ys) - 160, Math.max(...ys) + 260, 0.12, 0.8); if (!alive()) return;
@@ -1326,7 +1299,7 @@ async function keyStep(id, alive) {
   await flowIn(nid); if (!alive()) return;
   await animateCalc(nid, alive); if (!alive()) return;
   done[id] = true; renderAll();
-  await wait(1600 / bsp()); // linger, so the callout can be read
+  await wait(800 / bsp()); // linger on the finished box
 }
 
 /* stepping */
