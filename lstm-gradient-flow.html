@@ -147,7 +147,24 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 .fin-note { font-family: var(--font-ui); font-size: 14px; fill: #2a3340; }
 .fin-note .b { font-weight: 600; fill: var(--fg); }
 .fin-final { fill: var(--h-3); stroke: var(--line); stroke-width: 1; }
+.fin-final.c { fill: var(--c-3); }
+.fin-hd.c { fill: var(--c-1); }
+.fin-row .num { font-family: var(--font-code); font-size: 16px; }
+.strip.c2 rect { fill: var(--c-2); } .strip.c2 text .n { fill: #111111; font-weight: 500; }
+.pulse.c { fill: var(--c-1); }
 #goNext .nm { font-family: var(--font-math); font-style: italic; font-size: 15px; }
+/* the key step: the gradient's route back to a weight copy, and a callout that spells it out */
+.trace { fill: none; stroke: var(--cur); stroke-width: 16; stroke-opacity: 0.3; stroke-linecap: round; stroke-linejoin: round; }
+.trace.set { stroke-width: 12; stroke-opacity: 0.16; }
+.pulse.k { fill: var(--cur); }
+.callout { position: absolute; left: 10px; bottom: 10px; max-width: min(640px, calc(100% - 200px)); background: rgba(255,255,255,0.97); border: 1px solid var(--rule); border-left: 5px solid var(--cur); border-radius: 10px; box-shadow: 0 8px 30px rgba(24,32,44,0.18); padding: 12px 16px 12px 14px; font-size: 14px; line-height: 1.5; color: #2a3340; }
+.callout .kicker { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; color: var(--cur); text-transform: uppercase; }
+.callout .eq { font-family: var(--font-math); font-size: 21px; color: var(--fg); margin: 4px 0 6px; }
+.callout .eq.num { font-family: var(--font-code); font-size: 15px; }
+.callout p { margin: 4px 0; }
+.callout .c-h { color: var(--h-1); font-weight: 600; } .callout .c-c { color: var(--c-1); font-weight: 600; } .callout .c-w { color: var(--fg); font-weight: 600; }
+.callout .tiny { color: var(--bwd); font-weight: 600; }
+@media (max-width: 700px) { .callout { max-width: calc(100% - 20px); bottom: 56px; } }
 /* forward-pass formula boxes above each step */
 .stepbox { fill: rgba(255,255,255,0.9); stroke: var(--rule); stroke-width: 1; }
 .fwd-hd { font-family: var(--font-ui); font-size: 16px; font-weight: 600; letter-spacing: 0.14em; fill: var(--fwd); }
@@ -191,7 +208,7 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
   </header>
 
   <section class="knobs" aria-label="Network settings">
-    <div class="grp">Mode<div class="seg" id="segMode"><button type="button" data-m="fwd">Forward: build</button><button type="button" data-m="back">Backward: h path</button></div></div>
+    <div class="grp">Mode<div class="seg" id="segMode"><button type="button" data-m="fwd">Forward: build</button><button type="button" data-m="back">Backward pass</button></div></div>
     <label class="knob"><span>steps</span><output id="oT"></output><input type="range" id="kT" min="1" max="12" step="1"></label>
     <label class="knob"><span>b<sub>f</sub></span><output id="oBf"></output><input type="range" id="kBf" min="-3" max="5" step="0.1"></label>
     <button type="button" class="btn" id="reseed" title="New random inputs, target and initial state">New inputs</button>
@@ -230,6 +247,7 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
       <g id="world"></g>
     </svg>
     <div class="float tl"><div class="skey" aria-hidden="true"><span><i style="background:var(--s-val);border-color:var(--line)"></i>value</span><span><i style="background:var(--stage);border-color:var(--faint);border-style:dashed"></i>grad</span><span id="skeyGrad"><i style="background:var(--s-grad);border-color:var(--line)"></i>grad set</span><span class="fams"><i style="background:var(--gt-1)"></i><i style="background:var(--gt-2)"></i><i style="background:var(--gt-3)"></i>gates <i style="background:var(--c-1)"></i><i style="background:var(--c-2)"></i><i style="background:var(--c-3)"></i>c <i style="background:var(--h-1)"></i><i style="background:var(--h-2)"></i><i style="background:var(--h-3)"></i>h &#xb7; label, grad, value</span></div></div>
+    <div class="callout" id="callout" hidden></div>
     <div class="emptymsg" id="emptyMsg"><span>Press <b>&#x25b6; Play</b> to build the graph, or <b>Next</b> to add one piece at a time</span></div>
     <div class="float br">
       <button type="button" class="btn" id="zOut" aria-label="Zoom out">&#x2212;</button>
@@ -426,9 +444,10 @@ function build(c) {
   // -> h_t), then each step's side branches (weight copies, W_x*x products, the bias) in one go.
   const order = ['L', 'yh', 'wy', 'h' + T], groups = {};
   for (let t = T - 1; t >= 0; t--) {
-    order.push('tcv' + t, 'o' + t, 'zo' + t, 'bo' + t, 'c' + (t + 1), 'fc' + t, 'f' + t, 'zf' + t, 'bf' + t,
-      'ig' + t, 'i' + t, 'zi' + t, 'bi' + t, 'g' + t, 'zg' + t, 'bg' + t, 'h' + t);
-    const side = ['o', 'f', 'i', 'g'].flatMap(k => ['wh' + k + t, 'a' + k + t, 'wx' + k + t]).concat('bias' + t);
+    // each W_h copy is set right after the product it made (W_h*h_t): the key step, where the weight gets its gradient
+    order.push('tcv' + t, 'o' + t, 'zo' + t, 'bo' + t, 'who' + t, 'c' + (t + 1), 'fc' + t, 'f' + t, 'zf' + t, 'bf' + t, 'whf' + t,
+      'ig' + t, 'i' + t, 'zi' + t, 'bi' + t, 'whi' + t, 'g' + t, 'zg' + t, 'bg' + t, 'whg' + t, 'h' + t);
+    const side = ['o', 'f', 'i', 'g'].flatMap(k => ['a' + k + t, 'wx' + k + t]).concat('bias' + t);
     side.forEach(id => { groups[id] = side; });
     order.push(...side);
   }
@@ -441,7 +460,30 @@ function build(c) {
   for (let n = 0; n < T; n++) steps.push('da' + n);
   for (let j = 0; j < (T > 1 ? T + 1 : 1); j++) steps.push('dc' + j);
   steps.push('dn');
-  return { N, E, T, pieces, pi, order, steps, groups, J };
+
+  /* ----- backprop, phase 2: the cell-state path ----- */
+  // Start from c_T's gradient (all of which came from h_T) and go back along the cell state only: c_{t+1} -> f_t*c_t -> c_t,
+  // each step multiplying by f_t. Then follow what reaches c_1 into step 0's gates and weights.
+  // g2 is the gradient arriving along this route; nodes off the route have none.
+  const order2 = [];
+  for (let t = T - 1; t >= 0; t--) order2.push('fc' + t, 'c' + t);
+  order2.push('ig0', 'f0', 'zf0', 'bf0', 'whf0', 'i0', 'zi0', 'bi0', 'whi0', 'g0', 'zg0', 'bg0', 'whg0', 'h0');
+  const side2 = ['f', 'i', 'g'].flatMap(k => ['a' + k + '0', 'wx' + k + '0']).concat('bias0');
+  order2.push(...side2);
+  const route = new Set(['c' + T, ...order2]);
+  N['c' + T].g2 = N['c' + T].g;
+  for (const id of order2) {
+    N[id].g2 = N[id].feeds.reduce((acc, f) => acc + (N[f.c].g2 !== undefined ? N[f.c].g2 * f.fv : 0), 0);
+  }
+  // ops on the route: those with a route node on both sides
+  const routeOps = new Set(Object.keys(N).filter(id => N[id].kind === 'op'
+    && E.some(e => e.b === id && route.has(e.a)) && E.some(e => e.a === id && route.has(e.b))));
+  side2.forEach(id => { groups['2:' + id] = side2.map(x => '2:' + x); });
+  steps.push('p2', ...order2.map(id => '2:' + id), 'ej');
+  for (let n = 0; n < T; n++) steps.push('ea' + n);
+  for (let j = 0; j < (T > 1 ? T + 1 : 1); j++) steps.push('ec' + j);
+  steps.push('en', 'ek');
+  return { N, E, T, pieces, pi, order, steps, groups, J, order2, route, routeOps };
 }
 
 /* ---------- state ---------- */
@@ -470,13 +512,13 @@ function strip(cls, w, y, k, v) {
   return `<g class="strip ${cls}"><rect x="${-w / 2}" y="${y}" width="${w}" height="${SH}" rx="3"/><text y="${y + SH / 2 + 0.5}"><tspan class="k">${k}: </tspan><tspan class="n">${esc(v)}</tspan></text></g>`;
 }
 function nodeSvg(n) {
-  const B = back(), dim = B && isSideB(n.id) ? ' dim' : '', lt = !B && isLatest(n.id) ? ' latest' : '';
+  const B = back(), dim = B && (p2On() ? offRoute(n.id) : isSideB(n.id)) ? ' dim' : '', lt = !B && isLatest(n.id) ? ' latest' : '';
   if (n.kind === 'op') return `<g class="op ${n.cls}${isNew(n.id) ? ' new' : ''}${lt}${dim}"><ellipse cx="${n.x}" cy="${n.y}" rx="${n.r}" ry="${Math.min(n.r, 22)}"/><text x="${n.x}" y="${n.y}">${esc(n.txt)}</text></g>`;
-  const hw = n.w / 2, top = -LBH / 2, isNext = B && n.id === cur();
+  const hw = n.w / 2, top = -LBH / 2, P2 = ph2(n.id), isNext = B && cur() === (P2 ? '2:' + n.id : n.id);
   let s = `<g class="node k-${n.kind}${n.fam ? ' fam-' + n.fam : ''}${sel === n.id ? ' sel' : ''}${isNew(n.id) ? ' new' : ''}${lt}${dim}" data-id="${n.id}" transform="translate(${n.x},${n.y})">`;
-  if (B && done[n.id]) {
+  if (B && isDoneNow(n.id)) {
     // a halo sized by |gradient|, so vanishing gradients visibly fade
-    const m = lg(n.g), sw = clamp(2 + 1.4 * (m + 1), 0, 16), op = clamp(0.25 + 0.12 * (m + 3), 0.06, 0.9);
+    const m = lg(gOf(n.id)), sw = clamp(2 + 1.4 * (m + 1), 0, 16), op = clamp(0.25 + 0.12 * (m + 3), 0.06, 0.9);
     if (sw > 0.3) s += `<rect x="${-hw - 3}" y="${top - 3}" width="${n.w + 6}" height="${n.sh + 6}" rx="7" fill="none" stroke="var(--line)" stroke-width="${sw.toFixed(2)}" stroke-opacity="${(op * 0.45).toFixed(2)}"/>`;
   }
   if (sel === n.id || isNext || lt) s += `<rect class="ring" x="${-hw - 7}" y="${top - 7}" width="${n.w + 14}" height="${n.sh + 14}" rx="9"/>`;
@@ -486,6 +528,7 @@ function nodeSvg(n) {
   const gy = top + LBH + SH;
   if (!n.needs) s += strip('na', n.w, gy, 'grad', 'not needed');
   else if (!B) s += strip('unk', n.w, gy, 'grad', '?');
+  else if (P2) s += done2(n.id) ? strip('c2', n.w, gy, 'via c', fmt(n.g2)) : strip(isNext ? 'next' : 'unk', n.w, gy, 'via c', '?');
   else if (n.id === 'c0') s += strip('na', n.w, gy, 'grad', '✂ cut');
   else if (done[n.id]) s += strip('g', n.w, gy, 'grad', fmt(n.g));
   else s += strip(isNext ? 'next' : 'unk', n.w, gy, 'grad', '?');
@@ -505,17 +548,18 @@ function edgeSvg(e) {
   const nw = isNew(e.a) || isNew(e.b);
   let cls = 'edge' + (e.cls ? ' ' + e.cls : '') + (nw ? ' new' : ''), st = '', mk = e.cls === 'hw' ? 'ahc' : 'ah', extra = '';
   if (back()) {
-    if (isCutEdge(e)) {
+    if (isCutEdge(e) && !p2On()) {
       cls = 'edge cut'; mk = 'ahx';
       const q = pts[pts.length - 1];
       extra = `<text class="cutlab" x="${q[0] - 230}" y="${q[1] - 14}">✂ cut in phase 1</text>`;
     } else {
-      if (isSideB(e.a) || isSideB(e.b)) cls += ' dim';
+      if (p2On() ? offRoute(e.a) || offRoute(e.b) : isSideB(e.a) || isSideB(e.b)) cls += ' dim';
+      if (restoreAnim && isCutEdge(e)) { cls += ' new'; extra = ''; }
       const gid = G.N[e.a].kind !== 'op' ? e.a : e.b;
-      if (done[gid]) { const m = lg(G.N[gid].g); st = ` style="stroke-width:${clamp(1.8 + 1.1 * (m + 1), 0.6, 10).toFixed(2)};stroke-opacity:${clamp(0.35 + 0.12 * (m + 3), 0.12, 0.9).toFixed(2)}"`; }
+      if (isDoneNow(gid)) { const m = lg(gOf(gid)); st = ` style="stroke-width:${clamp(1.8 + 1.1 * (m + 1), 0.6, 10).toFixed(2)};stroke-opacity:${clamp(0.35 + 0.12 * (m + 3), 0.12, 0.9).toFixed(2)}"`; }
     }
   }
-  return `<path class="${cls}"${st}${nw ? ' pathLength="1"' : ''} d="${d}" marker-end="url(#${mk})"/>` + extra;
+  return `<path class="${cls}"${st}${nw || (restoreAnim && isCutEdge(e)) ? ' pathLength="1"' : ''} d="${d}" marker-end="url(#${mk})"/>` + extra;
 }
 /* ---------- forward-pass formulas, one box above each step ---------- */
 // Each symbol takes its node's colour and jumps to that node on click. @ is a matrix product, ⊙ elementwise.
@@ -574,7 +618,11 @@ function lossFormula() {
 // world bounds of the whole graph
 const bounds = () => {
   const b = { x0: -340, x1: G.T * BW + 820, y0: FB_Y - 16, y1: YX + 80 };
-  if (back()) { b.y1 = YX + 200; if (gradsDone()) { const P = DP(); b.y1 = P.y0 + P.H + 20; b.x1 = Math.max(b.x1, P.x0 + P.W + 20); } }
+  if (back()) {
+    b.y1 = YX + 200;
+    if (gradsDone()) { const P = DP(); b.y1 = P.y0 + P.H + 20; b.x1 = Math.max(b.x1, P.x0 + P.W + 20); }
+    if (grads2Done()) { const Q = EP(); b.y1 = Math.max(b.y1, Q.y0 + Q.H + 20); b.x1 = Math.max(b.x1, Q.x0 + Q.W + 20); }
+  }
   return b;
 };
 function renderGraph() {
@@ -594,10 +642,15 @@ function renderGraph() {
   }
   s += lossFormula();
   for (const e of E) if (vis(e.a) && vis(e.b)) s += edgeSvg(e);
+  if (back()) s += tracesSvg();
   for (const id in N) if (vis(id)) s += nodeSvg(N[id]);
   if (back()) {
-    for (const id in N) if (done[id] && isCalc(id)) s += calcSvg(id);
+    for (const id in N) {
+      if (calcPh2(id)) { if (done2(id) && isCalc(id)) s += calcSvg(id); }
+      else if (done[id] && isCalc(id)) s += calcSvg(id, offRoute(id));
+    }
     s += derivSvg();
+    if (p2On()) s += deriv2Svg();
   }
   $('#emptyMsg').hidden = !!shown;
   s += '<g id="fx"></g>';
@@ -719,7 +772,10 @@ let playing = false, playTimer = null, stopAt = null, touched = false;
 const speed = () => cfg.speed || 1;
 const total = () => G.pieces.length;
 const save = () => store.set(Object.assign(cfg, { shown }));
-function setDur() { stage.style.setProperty('--dur', Math.round(900 / speed()) + 'ms'); }
+function setDur() {
+  stage.style.setProperty('--dur', Math.round(900 / speed()) + 'ms');
+  document.querySelectorAll('#segSpeed button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === speed()));
+}
 // Keep the newest piece in view: if it's off screen, pan so it sits a little left of centre (the graph grows rightwards).
 // The zoom is kept unless it's too small to read or the piece wouldn't fit.
 function follow(p) {
@@ -778,7 +834,6 @@ function updateControls() {
   $('#allBtn').disabled = shown >= total();
   const where = last ? (last.t === G.T ? 'LOSS' : `STEP ${last.t} · ${last.lane}`) : '';
   $('#prog').innerHTML = `${shown} / ${total()}` + (last ? ` &#xb7; <b>${where}</b> &#xb7; <span class="nm">${H(last.name)}</span>` : '');
-  document.querySelectorAll('#segSpeed button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === speed()));
 }
 $('#playBtn').onclick = () => playing ? pause() : play();
 $('#nextBtn').onclick = () => { pause(); next(); };
@@ -801,15 +856,31 @@ const cur = () => back() ? G.steps.find(id => !done[id]) || null : null;
 const bsp = () => (cfg.speed || 1) * boost;
 const lg = m => Math.log10(Math.max(Math.abs(m), 1e-300));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const isDeriv = id => /^d(j|n|[ac]\d+)$/.test(id);
+const isDeriv = id => /^[de](j|n|k|[ac]\d+)$/.test(id);
 const gradsDone = () => G.order.every(id => done[id]);
+// phase 2: once 'p2' is done the cell-state shortcut is restored, and the nodes on its route show the gradient arriving along it (g2)
+let restoreAnim = false;
+const p2On = () => back() && !!done.p2;
+const ph2 = id => p2On() && G.route.has(id);
+const calcPh2 = id => ph2(id) && id !== 'c' + G.T; // c_T's gradient is the same in both phases; it keeps its phase-1 box
+const done2 = id => id === 'c' + G.T ? p2On() : !!done['2:' + id];
+const grads2Done = () => p2On() && G.order2.every(id => done['2:' + id]);
+const gOf = id => ph2(id) ? G.N[id].g2 : G.N[id].g;
+const isDoneNow = id => ph2(id) ? done2(id) : !!done[id];
+const offRoute = id => p2On() && !G.route.has(id) && !G.routeOps.has(id);
+// the feeds that count: phase 1 leaves out the cut shortcut; phase 2 keeps only those along the cell-state route
+const excluded = (id, f) => ph2(id) ? G.N[f.c].g2 === undefined : f.cut;
+const feedsOf = id => G.N[id].feeds.filter(f => !excluded(id, f));
 // off the h path: the input branch, the weight copies and the bias are drawn at half opacity in backward mode
-const isSideB = id => /^(wx[fgio]|a[fgio]|mx[fgio]|wh[fgio])\d+$|^(x|bias)\d+$/.test(id);
+const isSideB = id => /^(wx[fgio]|a[fgio]|mx[fgio])\d+$|^(x|bias)\d+$/.test(id);
+// the key steps: a W_h copy gets its gradient, h_t's value times the gradient of the product it made
+const isKey = id => /^(2:)?wh[fgio]\d+$/.test(id);
 // nodes whose gradient is worked in a box: h (a sum over the four gates), z (times the gate's derivative), c (times tanh's)
-const isCalc = id => /^h\d+$/.test(id) || /^z[fgio]\d+$/.test(id) || (/^c\d+$/.test(id) && id !== 'c0');
+// calculation boxes only for the weight copies (input value x the product's grad) and the hidden states (the sum over the gates)
+const isCalc = id => /^wh[fgio]\d+$/.test(id) || /^h\d+$/.test(id);
 // nodes the gradient passes back to unchanged, through a + op
 const isPass = id => { const f = G.N[id].feeds; return f.length === 1 && f[0].fv === 1 && !f[0].fid && !f[0].fn; };
-const gsym = id => { const n = G.N[id]; return `∂L/∂${n.kind === 'box' && n.sym ? n.sym : n.label}`; };
+const gsym = id => { const n = G.N[id]; return `∂L/∂${(n.kind === 'box' || n.kind === 'w') && n.sym ? n.sym : n.label}`; };
 const wait = ms => new Promise(r => { const t0 = clock(); const tick = () => clock() - t0 >= ms ? r() : nextFrame(tick); tick(); });
 const tween = (D, f) => new Promise(res => {
   const t0 = clock();
@@ -830,6 +901,7 @@ const nm = n => n.kind === 'box' && n.sym ? n.sym : n.label;
 // where a node's box goes: h_t's well below, clear of x_t (h_T's to its left, clear of the loss); c's to the right of c
 function calcPos(id, W) {
   const n = G.N[id];
+  if (/^wh/.test(id)) return [n.x - 64 - W / 2, n.y + 23]; // to the left of the weight copy, between the gate rows
   if (n.kind === 'h') return +id.slice(1) === G.T ? [n.x - 70 - W / 2, YH + 90] : [n.x, YX + 115];
   if (n.kind === 'c') return [n.x + 110, nTop(n) + n.sh + 34];
   return [n.x, nTop(n) + n.sh + 34];
@@ -839,14 +911,21 @@ function calcLayout(id) {
   const labW = lab => lab.replace(/[_{}^]/g, '').length * 6.3 + 12;
   const pill = (txt, kind, src, lab, fam, res) => { const w = txt.length * HC_CW + 12; items.push({ txt, kind, src, lab, fam, res, w, sw: Math.max(w, labW(lab)) }); };
   const op = txt => items.push({ txt, kind: 'op', w: txt.length * HC_CW, sw: txt.length * HC_CW });
-  pill(fmt(n.g), 'g', null, `${nm(n)} grad`, n.fam, true);
+  const P2 = calcPh2(id), gv = x => P2 ? G.N[x].g2 : G.N[x].g;
+  pill(fmt(gv(id)), 'g', null, `${nm(n)} grad`, n.fam, true);
   op(' = ');
   let first = true;
-  for (const f of n.feeds) {
-    if (f.cut) { op(' + '); const lab = 'cell-state path'; items.push({ txt: '✂ cut', kind: 'cut', lab, w: 58, sw: Math.max(58, labW(lab)) }); continue; }
+  const ex = f => P2 ? G.N[f.c].g2 === undefined : f.cut;
+  for (const f of [...n.feeds].sort((a, b) => ex(a) - ex(b))) {
+    if (ex(f)) {
+      op(' + ');
+      const [txt, lab] = P2 ? ['h path', 'phase 1'] : ['✂ cut', 'cell-state path'];
+      items.push({ txt, kind: 'cut', lab, w: txt.length * HC_CW + 14, sw: Math.max(txt.length * HC_CW + 14, labW(lab)) });
+      continue;
+    }
     if (!first) op(' + '); first = false;
     const c = G.N[f.c], vs = f.fid || f.c;
-    pill(fmt(c.g), 'g', gradPt(f.c), `${nm(c)} grad`, c.fam);
+    pill(fmt(gv(f.c)), 'g', gradPt(f.c), `${nm(c)} grad`, c.fam);
     op(' × ');
     pill(f.fn || fmt(f.fv), 'v', valPt(vs), f.lab || `${nm(G.N[f.fid])} value`, G.N[vs].fam);
   }
@@ -860,9 +939,9 @@ const hcPill = (it, x, y, cls) => it.kind === 'op'
   : `<g class="hc-pill ${it.kind}${it.fam ? ' fam-' + it.fam : ''}${cls ? ' ' + cls : ''}" transform="translate(${x},${y})"><rect x="${-it.w / 2}" y="${-HC_PH / 2}" width="${it.w}" height="${HC_PH}" rx="4"/><text>${esc(it.txt)}</text></g>`;
 const hcBox = L => `<rect class="hc-box" x="${L.cx - L.W / 2 - 10}" y="${L.cy - 17}" width="${L.W + 20}" height="52" rx="8"/>`;
 const hcLab = it => it.lab ? `<text class="hc-lab" x="${it.x}" y="${it.y + 24}">${S(it.lab)}</text>` : '';
-function calcSvg(id) {
+function calcSvg(id, dim) {
   const L = calcLayout(id);
-  return `<g class="hc" data-jump="${id}">` + hcBox(L) + L.items.map(it => hcPill(it, it.x, it.y) + hcLab(it)).join('') + '</g>';
+  return `<g class="hc${dim ? ' dim' : ''}" data-jump="${id}">` + hcBox(L) + L.items.map(it => hcPill(it, it.x, it.y) + hcLab(it)).join('') + '</g>';
 }
 
 /* the derivation: h_0 grad = h_T grad x J_{T-1} x ... x J_0 */
@@ -940,7 +1019,125 @@ function derivSvg() {
   for (const id of G.steps) if (isDeriv(id) && done[id]) s += derivLine(id);
   return s;
 }
+/* the phase-2 derivation: c_0 grad = c_T grad x f_{T-1} x ... x f_0, then the two paths compared */
+const fC = n => FT(`c_{${n}} grad`, 'var(--c-1)');
+const fF = n => FT(`f_{${n}}`, 'var(--gt-1)');
+const cForm = n => fC(n) + FO(' = ') + fC(n + 1) + FO(' × ') + fF(n);
+const cFormPos = n => { const L = calcLayout('c' + n); return [L.cx, L.cy + 6]; };
+const W2 = [['wxf0', 'W_xf'], ['whf0', 'W_hf'], ['bias0', 'b_f'], ['wxi0', 'W_xi'], ['whi0', 'W_hi'], ['wxg0', 'W_xg'], ['whg0', 'W_hg']];
+// rows: 0 one step back; 1..T one per c; then the expansion; the numbers; then the comparison (2 rows) and the weights table
+function EP() {
+  const T = G.T, D = DP(), x0 = D.x0 + D.W + 80, y0 = D.y0, eqX = x0 + 200, RH = 44, ne = nExp();
+  const rowY = r => y0 + 96 + r * RH + (r >= 1 ? 26 : 0) + (r >= 1 + T ? 26 : 0) + (r >= 2 + T + ne ? 44 : 0) + (r >= 4 + T + ne ? 40 : 0);
+  return { x0, y0, eqX, rowY, kr: 2 + T + ne, W: Math.max(1560, 420 + T * 120), H: rowY(5 + T + ne + W2.length) - y0 + 440 };
+}
+const prodF = () => Array.from({ length: G.T }, (_, t) => G.N['f' + t].val).reduce((a, b) => a * b, 1);
+const prodJ = () => G.J.reduce((a, b) => a * b, 1);
+const dLine2 = (r, lhs, rhs, attrs) => { const P = EP(), y = P.rowY(r);
+  return (lhs ? `<text class="fin-row" x="${P.eqX - 8}" y="${y}" style="text-anchor:end">${lhs}</text>` : '') +
+    `<text class="fin-row" x="${P.eqX}" y="${y}" style="text-anchor:start"${attrs || ''}>${FO('= ')}<tspan class="rhs">${rhs}</tspan></text>`; };
+function expRHS2(j) {
+  const T = G.T;
+  if (j === T) return fC(T) + Array.from({ length: T }, (_, i) => FO(' × ') + fF(T - 1 - i)).join('');
+  const inner = `<tspan class="inner">${fC(j + 1)}${FO(' × ')}${fF(j)}</tspan>`;
+  return FO('('.repeat(j)) + inner + Array.from({ length: j }, (_, i) => FO(') × ') + fF(j - 1 - i)).join('');
+}
+function derivLine2(id) {
+  const T = G.T, P = EP(), N = G.N;
+  if (id === 'ej') return `<text class="fin-note" x="${P.x0 + 24}" y="${P.rowY(0) - 40}">One step back along the cell state: c₍ₜ₊₁₎ = fₜ ⊙ cₜ + iₜ ⊙ gₜ, so cₜ's gradient is c₍ₜ₊₁₎'s times fₜ, with no weight and no σ′ in the way</text>`
+    + dLine2(0, FT('∂c_{t+1}/∂c_t', 'var(--c-1)'), fF('t'));
+  if (id === 'en') {
+    const r = 1 + T + nExp();
+    return `<rect class="fin-final c" x="${P.x0 + 14}" y="${P.rowY(r) - 28}" width="${P.W - 28}" height="40" rx="8"/>`
+      + dLine2(r, '', FT(fmt(N['c' + T].g), 'var(--c-1)') + Array.from({ length: T }, (_, i) => FO(' × ') + FT(fmt(N['f' + (T - 1 - i)].val), 'var(--gt-1)')).join('')
+        + FO(' = ') + FT(fmt(N.c0.g2), 'var(--c-1)'));
+  }
+  if (id === 'ek') {
+    const r = P.kr, tx = P.x0 + 60, cols = [P.x0 + 60, P.x0 + 420, P.x0 + 700, P.x0 + 980];
+    let s = `<text class="fin-hd c" x="${P.x0 + 24}" y="${P.rowY(r) - 44}">THE TWO PATHS SIDE BY SIDE</text>`;
+    s += `<text class="fin-row" x="${P.eqX - 8}" y="${P.rowY(r)}" style="text-anchor:end">${FO('hidden state:')}</text>`
+      + `<text class="fin-row" x="${P.eqX}" y="${P.rowY(r)}">${fH(0)}${FO(' = ')}${fH(T)}${FO(' × ')}${FT(fmt(prodJ()), 'var(--cur)')}</text>`;
+    s += `<text class="fin-row" x="${P.eqX - 8}" y="${P.rowY(r + 1)}" style="text-anchor:end">${FO('cell state:')}</text>`
+      + `<text class="fin-row" x="${P.eqX}" y="${P.rowY(r + 1)}">${fC(0)}${FO(' = ')}${fC(T)}${FO(' × ')}${FT(fmt(prodF()), 'var(--gt-1)')}</text>`;
+    const hd = ['step 0 weight', 'via the hidden state (phase 1)', 'via the cell state', 'cell ÷ hidden'];
+    s += `<text class="fin-note b" y="${P.rowY(r + 2)}">` + hd.map((h, i) => `<tspan x="${cols[i]}" class="b">${esc(h)}</tspan>`).join('') + '</text>';
+    W2.forEach(([id, lab], i) => {
+      const y = P.rowY(r + 3 + i), a = N[id].g, b = N[id].g2, ratio = Math.abs(b / a);
+      s += `<text class="fin-row jv" y="${y}"><tspan x="${cols[0]}">${S(lab)}</tspan><tspan x="${cols[1]}" class="num">${esc(fmt(a))}</tspan>`
+        + `<tspan x="${cols[2]}" class="num">${esc(fmt(b))}</tspan><tspan x="${cols[3]}" class="num">${esc(isFinite(ratio) ? fmt(ratio) + '×' : '—')}</tspan></text>`;
+    });
+    return s + derivNote2(P.x0 + 24, P.rowY(r + 3 + W2.length) + 30);
+  }
+  const k = id[1], n = +id.slice(2);
+  if (k === 'a') return dLine2(1 + n, fC(n), fC(n + 1) + FO(' × ') + fF(n), ` data-row="e${n}"`)
+    + `<text class="fin-row jv" x="${P.eqX + 470}" y="${P.rowY(1 + n)}">${fF(n)}${FO(' = ' + fmt(G.N['f' + n].val))}</text>`;
+  return dLine2(1 + T + n, n === 0 ? fC(0) : '', expRHS2(n));
+}
+function derivNote2(x, y) {
+  const T = G.T, pf = prodF(), pj = Math.abs(prodJ());
+  const fs = Array.from({ length: T }, (_, t) => G.N['f' + t].val), favg = fs.reduce((a, b) => a + b, 0) / T;
+  const lines = [
+    ['b', 'Why the cell state rescues the gradient'],
+    ['', `Going back one step along the cell state multiplies the gradient by fₜ and nothing else. With b_f = ${cfg.bf.toFixed(1)} the forget gates average ${fmt(favg)}, so after ${T} step${T > 1 ? 's' : ''}`],
+    ['', `c₀'s gradient is still ${fmt(pf)}× c${subNum(T)}'s. Along the hidden state, h₀'s gradient was ${fmt(pj)}× h${subNum(T)}'s. That's a ${fmt(pf / pj)}× difference.`],
+    ['', `What arrives at c₁ then enters step 0's gates through f₀ ⊙ c₀ and i₀ ⊙ g₀, so step 0's weights get far bigger gradients than the hidden state`],
+    ['', `alone gives them (the table above). The early steps can learn again. (W_xo and W_ho get nothing this way: o₀ only affects h₁.)`],
+    ['', `Every row has the same ratio because f₀, i₀ and g₀ only affect c₁: all of step 0's gate weights get their gradient through c₁, so the ratio`],
+    ['', `is just c₁'s gradient via the cell state divided by c₁'s gradient via the hidden state (${fmt(Math.abs(G.N.c1 ? G.N.c1.g2 / G.N.c1.g : 0))}×).`],
+    ['b', 'So which path does what?', 34],
+    ['', `Near the loss both paths carry useful gradient, so short-range patterns can be learned either way. Far back, the hidden-state path`],
+    ['', `has vanished, and almost all of the signal arrives along the cell state. The real gradient is the sum of both (plus mixed paths that`],
+    ['', `switch between them); we split them only to see each one on its own.`],
+    ['b', 'The catch', 34],
+    ['', `It only works while the forget gates stay near 1. Drag b_f down (try 0 or −2) and fₜ drops, so ∏ fₜ shrinks just like ∏ Jₜ and the`],
+    ['', `rescue fails. A trained LSTM learns to keep f near 1 for the information it needs to carry, which is why forget-gate biases are often set to 1 or more at the start.`],
+  ];
+  return `<text class="fin-note" x="${x}" y="${y}">` + lines.map(([k, t, dy], i) => `<tspan x="${x}" dy="${i ? dy || 22 : 0}"${k ? ' class="b"' : ''}>${esc(t)}</tspan>`).join('') + '</text>';
+}
+function deriv2Svg() {
+  let s = '';
+  for (let n = 0; n < G.T; n++) if (done['2:c' + n]) s += formText(cForm(n), cFormPos(n), '', ` data-c="${n}"`);
+  if (!grads2Done()) return s;
+  const P = EP();
+  s += `<rect class="stepbox" x="${P.x0}" y="${P.y0}" width="${P.W}" height="${P.H}" rx="10"/>`;
+  s += `<text class="fin-hd c" x="${P.x0 + 20}" y="${P.y0 + 30}">PUTTING IT TOGETHER · THE CELL-STATE PATH</text>`;
+  for (const id of G.steps) if (id[0] === 'e' && done[id]) s += derivLine2(id);
+  return s;
+}
+const deriv2Label = id => {
+  if (id === 'ej') return 'Write one step back along the cell state';
+  if (id === 'en') return 'Plug in the numbers';
+  if (id === 'ek') return 'Compare the two paths';
+  const k = id[1], n = +id.slice(2);
+  if (k === 'a') return `Write <i>c</i>${subNum(n)}'s gradient`;
+  return n === G.T ? 'Collect the <i>f</i>s' : n === 0 ? `Write <i>c</i>${subNum(0)}'s gradient using <i>c</i>${subNum(1)}'s` : `Substitute for <i>c</i>${subNum(n)}'s gradient`;
+};
+async function deriv2Step(id, alive) {
+  const T = G.T, P = EP(), k = id[1], n = +id.slice(2) || 0;
+  const r = k === 'j' ? 0 : k === 'a' ? 1 + n : k === 'c' ? 1 + T + n : k === 'n' ? 1 + T + nExp() : P.kr;
+  if (k === 'a') { const [cx, cy] = cFormPos(n); await frameTo(Math.min(cx, P.eqX) - 300, Math.max(cx, P.eqX + 700) + 300, Math.min(cy, P.rowY(r)) - 140, Math.max(cy, P.rowY(r)) + 120, 0.08, 0.9); }
+  else if (k === 'j') await frameTo(P.x0 - 20, P.x0 + 1500, P.y0 - 20, P.rowY(1 + T) + 40, 0.3, 0.9);
+  else if (k === 'k') await frameTo(P.x0 - 20, P.x0 + P.W + 20, P.rowY(r) - 90, P.y0 + P.H + 10, 0.3, 0.9);
+  else await frameTo(P.x0 - 20, P.x0 + Math.min(P.W, 1600), P.rowY(r - 1) - 160, P.rowY(r) + 120, 0.3, 0.9);
+  if (!alive()) return;
+  const g = fxAdd(derivLine2(id)); g.setAttribute('opacity', 0);
+  const reveal = D => tween((D || 450) / bsp(), e => g.setAttribute('opacity', e));
+  if (k === 'a') {
+    const src = $(`#world text[data-c="${n}"]`);
+    if (src) { await flyBox(cForm(n), src.getBBox(), g.querySelector(`[data-row="e${n}"]`).getBBox()); if (!alive()) return; }
+    await reveal(300);
+  } else if (k === 'c' && n < T) {
+    const src = $(`#world text[data-row="e${n}"] .rhs`), inner = g.querySelector('.inner');
+    inner.setAttribute('fill-opacity', 0); await reveal(350); if (!alive()) return;
+    if (src) { await flyBox(`${fC(n + 1)}${FO(' × ')}${fF(n)}`, src.getBBox(), inner.getBBox()); if (!alive()) return; }
+    inner.setAttribute('fill-opacity', 1);
+  } else await reveal(k === 'k' ? 1200 : 800);
+  if (!alive()) return;
+  await wait(250 / bsp()); if (!alive()) return;
+  done[id] = true; renderAll();
+}
 const derivLabel = id => {
+  if (id[0] === 'e') return deriv2Label(id);
   if (id === 'dj') return 'Write one step back along the h path, <i>J</i>';
   if (id === 'dn') return 'Plug in the numbers';
   const k = id[1], n = +id.slice(2);
@@ -959,7 +1156,7 @@ function frameTo(x0, x1, y0, y1, kmin, kmax) {
 // bring a node into view, framed with the nodes its gradient comes from (and its calculation box)
 function goTo(id) {
   const n = G.N[id], xs = [n.x - n.w / 2, n.x + n.w / 2], ys = [nTop(n), nTop(n) + n.sh];
-  for (const f of n.feeds) if (!f.cut) { const c = G.N[f.c]; xs.push(c.x); ys.push(c.y); }
+  for (const f of feedsOf(id)) { const c = G.N[f.c]; xs.push(c.x); ys.push(c.y); }
   if (isCalc(id)) { const L = calcLayout(id); xs.push(L.cx - L.W / 2, L.cx + L.W / 2); ys.push(L.cy + 40 + (/^h\d+$/.test(id) ? 70 : 0)); }
   return frameTo(Math.min(...xs) - 140, Math.max(...xs) + 140, Math.min(...ys) - 110, Math.max(...ys) + 110, 0.3, 0.95);
 }
@@ -982,8 +1179,8 @@ function along(pts, e) {
 function flowIn(id) {
   const n = G.N[id], fx = $('#fx');
   if (!fx || reduced || n.konst != null) return Promise.resolve();
-  const paths = n.feeds.filter(f => !f.cut).map(f => ({ pts: backPath(id, f.c), m0: lg(G.N[f.c].g), m1: lg(G.N[f.c].g * f.fv) }));
-  const grp = fxAdd(paths.map(() => '<circle class="pulse" r="0"/>').join('')), circles = [...grp.children];
+  const paths = feedsOf(id).map(f => ({ pts: backPath(id, f.c), m0: lg(gOf(f.c)), m1: lg(gOf(f.c) * f.fv) }));
+  const grp = fxAdd(paths.map(() => `<circle class="pulse${ph2(id) ? ' c' : ''}" r="0"/>`).join('')), circles = [...grp.children];
   return tween(900 / bsp(), e => {
     paths.forEach((P, i) => {
       const [x, y, u] = along(P.pts, e), m = P.m0 + (P.m1 - P.m0) * clamp((u - 0.35) / 0.3, 0, 1);
@@ -996,9 +1193,9 @@ function flowIn(id) {
 // A gradient passing back through a + op unchanged: a copy flies from the child's grad strip into this node's.
 async function passFly(id) {
   if (reduced || !$('#fx')) return;
-  const n = G.N[id], c = n.feeds[0].c, op = G.E.find(e => e.b === c && G.N[e.a].kind === 'op' && G.E.some(q => q.a === id && q.b === e.a));
+  const n = G.N[id], c = feedsOf(id)[0].c, op = G.E.find(e => e.b === c && G.N[e.a].kind === 'op' && G.E.some(q => q.a === id && q.b === e.a));
   const pts = [gradPt(c), ...(op ? [[G.N[op.a].x, G.N[op.a].y]] : []), gradPt(id)];
-  const txt = fmt(G.N[c].g), it = { txt, kind: 'g', fam: G.N[c].fam, w: txt.length * HC_CW + 12 };
+  const txt = fmt(gOf(c)), it = { txt, kind: 'g', fam: G.N[c].fam, w: txt.length * HC_CW + 12 };
   const g = fxAdd(hcPill(it, 0, 0, 'flying')), el = g.firstChild;
   await tween(1300 / bsp(), e => { const [x, y] = along(pts, e); el.setAttribute('transform', `translate(${x},${y})`); });
   g.remove();
@@ -1068,29 +1265,107 @@ async function derivStep(id, alive) {
   done[id] = true; renderAll();
 }
 
+/* the key step: how a weight copy gets its gradient */
+let trace = null; // world-space polyline from where the gradient came from back to the weight copy, drawn under the graph
+// The chain of nodes the gradient came back along, from the weight copy to its source: h_{t+1} in phase 1, c_T in phase 2.
+function chainOf(nid) {
+  const P2 = ph2(nid), stop = P2 ? 'c' + G.T : 'h' + (+nid.match(/\d+$/)[0] + 1), ids = [nid];
+  let c = nid;
+  while (c !== stop) { const fs = feedsOf(c); if (!fs.length) break; c = fs[0].c; ids.push(c); }
+  return ids;
+}
+const tracePts = ids => { let pts = []; for (let i = ids.length - 2; i >= 0; i--) pts = pts.concat(backPath(ids[i], ids[i + 1])); return pts; };
+function clearKey() { trace = null; $('#callout').hidden = true; }
+const ptsD = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+// The route back to every weight copy set so far, in the current phase (phase 1's while the shortcut is cut, then phase 2's).
+function tracesSvg() {
+  let s = '';
+  for (const id of G.steps) {
+    if (!isKey(id) || !done[id] || (id[0] === '2') !== p2On()) continue;
+    s += `<path class="trace set" d="${ptsD(tracePts(chainOf(id.replace(/^2:/, ''))))}"/>`;
+  }
+  if (trace) s += `<path class="trace" d="${ptsD(trace)}"/>`;
+  return s;
+}
+function keyCallout(nid) {
+  const k = nid[2], t = +nid.match(/\d+$/)[0], n = t + 1, P2 = ph2(nid), N = G.N;
+  const w = N[nid], b = N['b' + k + t], src = P2 ? N['c' + G.T] : N['h' + n];
+  const gb = P2 ? b.g2 : b.g, gw = P2 ? w.g2 : w.g, gs = src.g, ratio = gb / gs;
+  const Wk = `W<sub>h${k}</sub>`, ht = `<span class="c-h">h<sub>${t}</sub></span>`;
+  const srcN = P2 ? `<span class="c-c">c<sub>${G.T}</sub></span>` : `<span class="c-h">h<sub>${n}</sub></span>`;
+  const via = P2 ? `along the cell state and into the ${k === 'g' ? 'candidate' : k === 'f' ? 'forget' : 'input'} gate` : `through the ${({ o: 'output', f: 'forget', i: 'input', g: 'candidate' })[k]} gate`;
+  let h = `<div class="kicker">Key step${P2 ? ' · cell path' : ''} · how the weight gets its gradient</div>`;
+  h += `<div class="eq">${Wk}<sup>(${t})</sup> grad = ${ht} value × (${Wk}·${ht}) grad</div>`;
+  h += `<p>(${Wk}·${ht}) is the product this weight copy made. Its gradient came back from ${srcN}'s gradient, ${via}: `
+    + `<span class="num">${esc(fmt(gs))} × ${esc(fmt(ratio))} = ${esc(fmt(gb))}</span>.</p>`;
+  h += `<div class="eq num">${Wk}<sup>(${t})</sup> grad = ${esc(fmt(N['h' + t].val))} × ${esc(fmt(gb))} = <span class="${!P2 && Math.abs(gw) < 1e-3 ? 'tiny' : ''}">${esc(fmt(gw))}</span></div>`;
+  h += P2
+    ? `<p>Same rule as in phase 1, but this time the gradient arriving at the product came along the cell state, so it is <b>${esc(fmt(Math.abs(gb / b.g)))}×</b> bigger than the ${esc(fmt(b.g))} it got from the hidden state.</p>`
+    : `<p>${ht}'s value only scales it. The size comes from ${srcN}'s gradient: if that has vanished, this weight copy's gradient vanishes with it, however big ${ht} is. And ${Wk}'s update is the sum of these over every step.</p>`;
+  return h;
+}
+async function keyStep(id, alive) {
+  const nid = id.replace(/^2:/, ''), ids = chainOf(nid), pts = tracePts(ids), src = ids[ids.length - 1];
+  sel = nid; trace = pts; renderAll();
+  $('#callout').innerHTML = keyCallout(nid); $('#callout').hidden = false;
+  // 1. see the whole route back, from where the gradient came from to the weight copy
+  const xs = ids.map(x => G.N[x].x), ys = ids.map(x => G.N[x].y);
+  await frameTo(Math.min(...xs) - 400, Math.max(...xs) + 200, Math.min(...ys) - 160, Math.max(...ys) + 260, 0.12, 0.8); if (!alive()) return;
+  // 2. a pulse runs the whole way back, shrinking as the gradient shrinks
+  if (!reduced && $('#fx')) {
+    const m0 = lg(gOf(src)), m1 = lg(gOf('b' + nid.slice(2))), grp = fxAdd('<circle class="pulse k" r="0"/>'), c = grp.firstChild;
+    await tween(2600 / bsp(), e => {
+      const [x, y] = along(pts, e), m = m0 + (m1 - m0) * e;
+      c.setAttribute('cx', x.toFixed(1)); c.setAttribute('cy', y.toFixed(1));
+      c.setAttribute('r', clamp(12 + 4 * m, 3, 40).toFixed(1)); c.setAttribute('fill-opacity', clamp(0.5 + 0.15 * (m + 3), 0.25, 1).toFixed(2));
+    });
+    grp.remove(); if (!alive()) return;
+  }
+  // 3. zoom in and work the product: weight copy grad = h_t value x product grad
+  await goTo(nid); if (!alive()) return;
+  await flowIn(nid); if (!alive()) return;
+  await animateCalc(nid, alive); if (!alive()) return;
+  done[id] = true; renderAll();
+  await wait(1600 / bsp()); // linger, so the callout can be read
+}
+
 /* stepping */
 async function stepOne(id, alive) {
   boost = 1;
-  if (isDeriv(id)) return derivStep(id, alive);
-  sel = id; renderAll();
-  await goTo(id); if (!alive()) return;
-  if (isPass(id)) await passFly(id); else await flowIn(id);
+  clearKey();
+  if (isKey(id)) return keyStep(id, alive);
+  if (id === 'p2') return restoreStep(alive);
+  if (isDeriv(id)) return id[0] === 'e' ? deriv2Step(id, alive) : derivStep(id, alive);
+  const nid = id.replace(/^2:/, '');
+  sel = nid; renderAll();
+  await goTo(nid); if (!alive()) return;
+  if (isPass(nid)) await passFly(nid); else await flowIn(nid);
   if (!alive()) return;
-  if (isCalc(id)) { await animateCalc(id, alive); if (!alive()) return; }
-  const m = /^h(\d+)$/.exec(id);
+  if (isCalc(nid)) { await animateCalc(nid, alive); if (!alive()) return; }
+  const m = /^h(\d+)$/.exec(id), mc = /^2:c(\d+)$/.exec(id);
   if (m && +m[1] < G.T) { await wait(250 / bsp()); if (!alive()) return; await fadeIn(formText(hForm(+m[1]), hFormPos(+m[1])), 500); if (!alive()) return; }
+  if (mc) { await wait(250 / bsp()); if (!alive()) return; await fadeIn(formText(cForm(+mc[1]), cFormPos(+mc[1])), 500); if (!alive()) return; }
   done[id] = true; renderAll();
 }
+// Phase 2 begins: the cut shortcut draws back in, and the nodes on the cell-state route clear, ready for its gradients.
+async function restoreStep(alive) {
+  sel = null; renderAll();
+  await frameTo(-340, G.T * BW + 200, YC - 260, YC + 420, 0.08, 0.6); if (!alive()) return;
+  restoreAnim = true; done.p2 = true; renderAll(); restoreAnim = false;
+  await wait(1400 / bsp());
+}
 // a step's side branches (weight copies, W_x*x products, the bias) are set together, at double speed
-async function stepGroup(ids, alive) {
+async function stepGroup(sids, alive) {
+  clearKey();
+  const ids = sids.map(x => x.replace(/^2:/, '')), key = x => sids[ids.indexOf(x)];
   boost = 2; sel = null; renderAll();
   const t = +ids[0].match(/\d+$/)[0], X = t * BW;
   await frameTo(X - 120, X + 1000, -260, GATES[3].ly + 160, 0.3, 0.9); if (!alive()) return;
   const firsts = ids.filter(id => !/^wx/.test(id)), lasts = ids.filter(id => /^wx/.test(id)); // W_x copies need W_x*x first
   await Promise.all(firsts.map(id => isPass(id) ? passFly(id) : flowIn(id))); if (!alive()) return;
-  firsts.forEach(id => { done[id] = true; }); renderAll();
+  firsts.forEach(id => { done[key(id)] = true; }); renderAll();
   await Promise.all(lasts.map(id => flowIn(id))); if (!alive()) return;
-  lasts.forEach(id => { done[id] = true; }); boost = 1; renderAll();
+  lasts.forEach(id => { done[key(id)] = true; }); boost = 1; renderAll();
 }
 async function setNext() {
   if (busy) return;
@@ -1106,7 +1381,7 @@ async function setNext() {
 }
 function startPlay() { if (!cur()) resetBack(); bplaying = true; updateButtons(); setNext(); }
 function stopPlay() { bplaying = false; updateButtons(); }
-function resetBack() { setPaused(false); stopPlay(); epoch++; busy = false; boost = 1; done = {}; sel = null; renderAll(); goTo('L'); }
+function resetBack() { clearKey(); setPaused(false); stopPlay(); epoch++; busy = false; boost = 1; done = {}; sel = null; renderAll(); goTo('L'); }
 // Replay: clear the most recently set gradient (or group, or derivation line) and set it again
 function replayLast() {
   if (busy) return;
@@ -1122,9 +1397,11 @@ function updateButtons() {
   gn.disabled = busy;
   const cg = c && G.groups[c] ? G.groups[c].filter(x => !done[x]) : [];
   gn.innerHTML = !c ? 'All set · fit view'
+    : c === 'p2' ? 'Start phase 2: restore the cell-state shortcut →'
     : isDeriv(c) ? `Next: ${derivLabel(c)} →`
-    : cg.length ? `Set the side branches of step ${c.match(/\d+$/)[0]} →`
-    : `Set next gradient: <span class="nm">${H(gsym(c))}</span> →`;
+    : cg.length ? `Set the side branches of step ${c.match(/\d+$/)[0]}${c[0] === '2' ? ' (cell path)' : ''} →`
+    : isKey(c) ? `<b>Key step:</b> the weight's gradient, <span class="nm">${H(gsym(c.replace(/^2:/, '')))}</span>${c[0] === '2' ? ' (cell path)' : ''} →`
+    : `Set next gradient${c[0] === '2' ? ' (cell path)' : ''}: <span class="nm">${H(gsym(c.replace(/^2:/, '')))}</span> →`;
   $('#playAll').textContent = bplaying ? '■ Stop' : '▶ Play all';
   const pb = $('#pauseAnim');
   pb.textContent = paused ? '▶ Resume' : '❚❚ Pause';
@@ -1132,8 +1409,13 @@ function updateButtons() {
   pb.classList.toggle('primary', paused);
   $('#resetAll').disabled = $('#replayLast').disabled = !G.steps.some(id => done[id]) || (busy && !paused);
   if (busy && !paused) $('#replayLast').disabled = true;
-  const nd = G.order.filter(id => done[id]).length;
-  $('#prog').innerHTML = `<b>PHASE 1</b> · hidden-state path only: the cell-state shortcut is cut (✂) · ${nd} / ${G.order.length} gradients`;
+  if (p2On()) {
+    const nd2 = G.order2.filter(id => done['2:' + id]).length;
+    $('#prog').innerHTML = `<b>PHASE 2</b> · the cell-state path: back along c, then into step 0's gates · ${nd2} / ${G.order2.length} gradients`;
+  } else {
+    const nd = G.order.filter(id => done[id]).length;
+    $('#prog').innerHTML = `<b>PHASE 1</b> · hidden-state path only: the cell-state shortcut is cut (✂) · ${nd} / ${G.order.length} gradients`;
+  }
 }
 $('#goNext').onclick = () => { stopPlay(); setNext(); };
 $('#playAll').onclick = () => bplaying ? stopPlay() : startPlay();
@@ -1144,7 +1426,7 @@ $('#pauseAnim').onclick = () => setPaused(!paused);
 /* forward / backward mode */
 function setMode(m) {
   if (m === mode) return;
-  pause(); stopPlay(); setPaused(false); epoch++; busy = false; done = {}; sel = null;
+  clearKey(); pause(); stopPlay(); setPaused(false); epoch++; busy = false; done = {}; sel = null;
   mode = m; cfg.mode = m;
   if (m === 'back') shown = total();
   save(); syncMode(); renderAll();
@@ -1162,7 +1444,7 @@ function renderAll() { renderGraph(); if (back()) updateButtons(); else updateCo
 /* ---------- knobs ---------- */
 function syncKnobs() { $('#kT').value = cfg.T; $('#oT').textContent = String(cfg.T); $('#kBf').value = cfg.bf; $('#oBf').textContent = cfg.bf.toFixed(1); }
 function setCfg(patch) {
-  pause(); stopPlay(); setPaused(false); epoch++; busy = false; done = {};
+  clearKey(); pause(); stopPlay(); setPaused(false); epoch++; busy = false; done = {};
   const full = shown >= total();
   cfg = Object.assign({}, cfg, patch); G = build(cfg); sel = null;
   shown = full || back() ? total() : Math.min(shown, total()); save();
