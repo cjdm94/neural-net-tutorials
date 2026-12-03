@@ -201,6 +201,7 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 
   <section class="knobs" aria-label="Network settings">
     <div class="grp">Mode<div class="seg" id="segMode"><button type="button" data-m="fwd">Forward: build</button><button type="button" data-m="back">Backward pass</button></div></div>
+    <div class="grp">Focus<div class="seg" id="segFocus"><button type="button" data-f="">Whole graph</button><button type="button" data-f="f">W<sub>hf</sub></button><button type="button" data-f="i">W<sub>hi</sub></button><button type="button" data-f="g">W<sub>hg</sub></button><button type="button" data-f="o">W<sub>ho</sub></button></div></div>
     <label class="knob"><span>steps</span><output id="oT"></output><input type="range" id="kT" min="1" max="12" step="1"></label>
     <label class="knob"><span>b<sub>f</sub></span><output id="oBf"></output><input type="range" id="kBf" min="-3" max="5" step="0.1"></label>
     <button type="button" class="btn" id="reseed" title="New random inputs, target and initial state">New inputs</button>
@@ -474,12 +475,49 @@ function build(c) {
   for (let n = 0; n < T; n++) steps.push('ea' + n);
   for (let j = 0; j < (T > 1 ? T + 1 : 1); j++) steps.push('ec' + j);
   steps.push('en', 'ek');
-  return { N, E, T, pieces, pi, order, steps, groups, J, order2, route, routeOps };
+  return { N, E, T, pieces, pi, order, steps, groups, J, order2, route, routeOps, BW, compact: false };
 }
 
 /* ---------- state ---------- */
 let cfg = Object.assign({}, DEF, store.get());
-let G = build(cfg), sel = null;
+// With a focus, the chosen weight's chain is laid out in one straight line per step (the rest is hidden).
+// The gradients don't depend on the layout, so switching focus keeps every gradient already set.
+// One row per step, read like lines of text: h_t starts row t, the chain runs right to h_{t+1}'s product,
+// and the arrow into h_{t+1} returns to the start of the next row. The loss follows h_T on the last row.
+const ROW = 600;
+function compactLayout(G, k) {
+  const N = G.N, T = G.T, Y = t => t * ROW, at = (id, x, y) => { if (N[id]) { N[id].x = x; N[id].y = y; } };
+  for (let t = 0; t <= T; t++) at('h' + t, 0, Y(t) - 15);
+  let rowW = 0;
+  for (let t = 0; t < T; t++) {
+    const y = Y(t);
+    at('wh' + k + t, 150, y - 150); at('mh' + k + t, 300, y); at('b' + k + t, 440, y - 15);
+    at('ad' + k + t, 580, y); at('z' + k + t, 770, y - 15); at('ac' + k + t, 960, y); at(k + t, 1090, y - 15);
+    if (k === 'o') { at('ox' + t, 1210, y); rowW = 1210; continue; }
+    const m1 = k === 'f' ? 'fx' : 'ix', b1 = k === 'f' ? 'fc' : 'ig';
+    at(m1 + t, 1210, y); at(b1 + t, 1350, y - 15); at('ca' + t, 1490, y); at('c' + (t + 1), 1630, y - 15);
+    at('tc' + t, 1770, y); at('tcv' + t, 1910, y - 15); at('ox' + t, 2040, y); rowW = 2040;
+    // phase 2's cell-state shortcut runs above the chain
+    if (k !== 'f') { at('fx' + t, 1210, y - 245); at('fc' + t, 1350, y - 260); }
+  }
+  at('c0', 980, -260);
+  const yT = Y(T);
+  at('wy', 150, yT - 150); at('my', 150, yT); at('yh', 290, yT - 15); at('lo', 440, yT); at('L', 590, yT - 15);
+  for (const e of G.E) {
+    const A = N[e.a], B = N[e.b];
+    if (/^h\d+$/.test(e.a) && /^mh/.test(e.b)) e.via = null;
+    // into h_{t+1}: down from the end of row t, back along a channel, and down into the start of the next row
+    if (/^ox\d+$/.test(e.a) && /^h\d+$/.test(e.b)) { const t = +e.a.slice(2); e.via = [[A.x, Y(t) + 240], [B.x, Y(t) + 240]]; }
+    if (/^c\d+$/.test(e.a) && /^fx\d+$/.test(e.b)) {
+      if (e.a === 'c0') e.via = k === 'f' ? [[B.x, A.y]] : null;
+      else e.via = k === 'f' ? [[A.x, B.y - 245], [B.x, B.y - 245]] : [[A.x, B.y]];
+    }
+  }
+  G.BW = rowW + 200; G.compact = true; G.rowW = rowW; G.rowY = Y;
+  return G;
+}
+const makeG = () => cfg.focus ? compactLayout(build(cfg), cfg.focus) : build(cfg);
+let G = makeG(), sel = null;
 // how many build pieces are on the stage, and whether the last render should animate the newest one in
 let shown = Math.min(cfg.shown != null ? cfg.shown : 0, G.pieces.length), fresh = false;
 const vis = id => G.pi[id] < shown;
@@ -608,9 +646,14 @@ function lossFormula() {
 }
 // world bounds of the whole graph
 const bounds = () => {
-  const b = { x0: -340, x1: G.T * BW + 820, y0: FB_Y - 16, y1: YX + 80 };
+  const b = { x0: -340, x1: G.T * G.BW + 820, y0: FB_Y - 16, y1: YX + 80 };
+  if (G.compact) {
+    const ns = [...focusSet()].map(id => G.N[id]).filter(n => n.kind !== 'op');
+    b.x0 = -480; b.x1 = Math.max(...ns.map(n => n.x + n.w / 2)) + 120;
+    b.y0 = Math.min(...ns.map(nTop)) - 200; b.y1 = Math.max(...ns.map(n => nTop(n) + n.sh)) + 80;
+  }
   if (back()) {
-    b.y1 = YX + 200;
+    b.y1 = Math.max(b.y1, G.compact ? G.rowY(G.T) + 200 : YX + 200);
     if (gradsDone()) { const P = DP(); b.y1 = P.y0 + P.H + 20; b.x1 = Math.max(b.x1, P.x0 + P.W + 20); }
     if (grads2Done()) { const Q = EP(); b.y1 = Math.max(b.y1, Q.y0 + Q.H + 20); b.x1 = Math.max(b.x1, Q.x0 + Q.W + 20); }
   }
@@ -620,23 +663,26 @@ function renderGraph() {
   const { N, E, T } = G, B = bounds();
   let s = '';
   for (let t = 0; t < T; t++) {
-    const X = t * BW;
+    const X = t * G.BW;
     if (!vis('x' + t)) continue; // a step's band, labels and formula box appear with its input
     const nw = isNew('x' + t) ? ' class="new"' : '';
     s += `<g${nw}>`;
-    if (t % 2 === 1) s += `<rect class="band" x="${X - 60}" y="${B.y0}" width="${BW}" height="${B.y1 - B.y0}"/>`;
+    if (G.compact) { if (t % 2 === 1) s += `<rect class="band" x="-480" y="${G.rowY(t) - 340}" width="${G.rowW + 760}" height="${ROW}"/>`; }
+    else if (t % 2 === 1) s += `<rect class="band" x="${X - 60}" y="${B.y0}" width="${G.BW}" height="${B.y1 - B.y0}"/>`;
+    if (G.compact) { s += `<text class="cap" x="-400" y="${G.rowY(t) - 290}" style="text-anchor:start">STEP ${t}</text></g>`; continue; }
     s += `<text class="cap" x="${X + 900}" y="${YC - 110}">STEP ${t}</text>`;
-    s += `<text class="lane" x="${X + 1250}" y="${YC - 60}" text-anchor="middle">CELL STATE</text>`;
-    for (const g of GATES) s += `<text class="lane" x="${X + 920}" y="${g.ly - 95}" text-anchor="middle">${g.name}</text>`;
+    if (!cfg.focus || cfg.focus !== 'o' || p2On()) s += `<text class="lane" x="${X + 1250}" y="${YC - 60}" text-anchor="middle">CELL STATE</text>`;
+    for (const g of GATES) if (!cfg.focus || g.k === cfg.focus) s += `<text class="lane" x="${X + 920}" y="${g.ly - 95}" text-anchor="middle">${g.name}</text>`;
     s += `<rect class="stepbox" x="${X + 20}" y="${FB_Y}" width="1760" height="${FB_H}" rx="10"/><text class="fwd-hd" x="${X + 38}" y="${FB_Y + 30}">FORWARD PASS · STEP ${t}</text></g>`;
     s += stepFormula(t);
   }
-  s += lossFormula();
-  for (const e of E) if (vis(e.a) && vis(e.b)) s += edgeSvg(e);
+  if (!G.compact) s += lossFormula();
+  for (const e of E) if (show(e.a) && show(e.b)) s += edgeSvg(e);
   if (back()) s += tracesSvg();
-  for (const id in N) if (vis(id)) s += nodeSvg(N[id]);
+  for (const id in N) if (show(id)) s += nodeSvg(N[id]);
   if (back()) {
     for (const id in N) {
+      if (!fvis(id)) continue;
       if (calcPh2(id)) { if (done2(id) && isCalc(id)) s += calcSvg(id); }
       else if (done[id] && isCalc(id)) s += calcSvg(id, offRoute(id));
     }
@@ -705,7 +751,8 @@ function jumpTo(id) {
 function fit(animate) { const B = bounds(); frame(B.x0, B.x1, B.y0, B.y1, animate); }
 function fitStep(t, animate) {
   const B = bounds(), last = t === G.T - 1;
-  frame(t * BW - 340, (t + 1) * BW + (last ? 700 : 60), B.y0, B.y1, animate);
+  if (G.compact) frame(-480, G.rowW + 280, G.rowY(t) - 340, G.rowY(t) + 380, animate);
+  else frame(t * G.BW - 340, (t + 1) * G.BW + (last ? 820 : 60), B.y0, B.y1, animate);
 }
 stage.addEventListener('wheel', e => {
   e.preventDefault(); stopAnim();
@@ -758,6 +805,39 @@ $('#zIn').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.widt
 $('#zOut').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 0.8); };
 $('#zFit').onclick = () => fit(true);
 
+/* ---------- focus on one recurrent weight ---------- */
+// With a focus, only one W_h matrix's chain is drawn: h_t -> W_h*h_t -> z -> the gate -> ... -> h_{t+1}, step after step,
+// plus the loss (and, in phase 2, the cell state). Everything else is hidden, and playback skips it.
+const FCHAIN = {
+  o: t => ['who' + t, 'bo' + t, 'zo' + t, 'o' + t],
+  f: t => ['whf' + t, 'bf' + t, 'zf' + t, 'f' + t, 'fc' + t, 'c' + (t + 1), 'tcv' + t],
+  i: t => ['whi' + t, 'bi' + t, 'zi' + t, 'i' + t, 'ig' + t, 'c' + (t + 1), 'tcv' + t],
+  g: t => ['whg' + t, 'bg' + t, 'zg' + t, 'g' + t, 'ig' + t, 'c' + (t + 1), 'tcv' + t],
+};
+let fcache = null;
+function focusSet() {
+  const k = cfg.focus, p2 = typeof done !== 'undefined' && back() && !!done.p2;
+  if (!k) return null;
+  if (fcache && fcache.G === G && fcache.k === k && fcache.p2 === p2) return fcache.set;
+  const set = new Set(['h0', 'wy', 'yh', 'L']);
+  for (let t = 0; t < G.T; t++) { FCHAIN[k](t).forEach(id => set.add(id)); set.add('h' + (t + 1)); }
+  if (p2) for (let t = 0; t <= G.T; t++) { set.add('c' + t); if (t < G.T) set.add('fc' + t); }
+  // the ops between two visible nodes
+  for (const id in G.N) if (G.N[id].kind === 'op' && G.E.some(e => e.b === id && set.has(e.a)) && G.E.some(e => e.a === id && set.has(e.b))) set.add(id);
+  fcache = { G, k, p2, set };
+  return set;
+}
+const fvis = id => !cfg.focus || focusSet().has(id);
+const show = id => vis(id) && fvis(id);
+function syncFocus() { document.querySelectorAll('#segFocus button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === (cfg.focus || ''))); }
+$('#segFocus').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ((cfg.focus || '') === b.dataset.f) return;
+  clearKey(); stopPlay(); pause(); setPaused(false); epoch++; busy = false; boost = 1;
+  cfg.focus = b.dataset.f; save(); syncFocus(); G = makeG(); fcache = null; sel = null;
+  renderAll(); fit(false);
+});
+
 /* ---------- building the graph piece by piece ---------- */
 let playing = false, playTimer = null, stopAt = null, touched = false;
 const speed = () => cfg.speed || 1;
@@ -788,8 +868,13 @@ function follow(p) {
 function setShown(n, animate) {
   shown = Math.max(0, Math.min(total(), n)); fresh = !!animate; save(); renderGraph(); updateControls();
 }
-function next() { if (shown >= total()) return false; setShown(shown + 1, true); follow(shown - 1); return true; }
-function backPiece() { pause(); if (shown) { setShown(shown - 1, false); } }
+const hiddenPiece = i => cfg.focus && G.pieces[i].ids.every(id => !fvis(id));
+function next() {
+  while (shown < total() && hiddenPiece(shown)) shown++;
+  if (shown >= total()) { setShown(shown, false); return false; }
+  setShown(shown + 1, true); follow(shown - 1); return true;
+}
+function backPiece() { pause(); if (shown) { let n = shown - 1; while (n > 0 && hiddenPiece(n - 1)) n--; setShown(n, false); } }
 function replay() {
   pause(); if (!shown) return;
   setShown(shown - 1, false);
@@ -893,7 +978,7 @@ const nm = n => n.kind === 'box' && n.sym ? n.sym : n.label;
 function calcPos(id, W) {
   const n = G.N[id];
   if (/^wh/.test(id)) return [n.x - 64 - W / 2, n.y + 23]; // to the left of the weight copy, between the gate rows
-  if (n.kind === 'h') return +id.slice(1) === G.T ? [n.x - 70 - W / 2, YH + 90] : [n.x, YX + 115];
+  if (n.kind === 'h') return G.compact ? [n.x, nTop(n) + n.sh + 50] : +id.slice(1) === G.T ? [n.x - 70 - W / 2, YH + 90] : [n.x, YX + 115];
   if (n.kind === 'c') return [n.x + 110, nTop(n) + n.sh + 34];
   return [n.x, nTop(n) + n.sh + 34];
 }
@@ -947,7 +1032,7 @@ const formText = (html, [x, y], cls, extra) => `<text class="fin-lab${cls ? ' ' 
 const nExp = () => G.T > 1 ? G.T + 1 : 1;
 // rows: 0-1 J's definition, 2..T+1 one per h, then (after a gap) the expansion lines, then the numbers
 function DP() {
-  const T = G.T, x0 = -340, y0 = YX + 250, eqX = x0 + 190, RH = 44;
+  const T = G.T, x0 = -340, y0 = G.compact ? G.rowY(G.T) + 330 : YX + 250, eqX = x0 + 190, RH = 44;
   const rowY = r => y0 + 96 + r * RH + (r >= 2 ? 26 : 0) + (r >= T + 2 ? 26 : 0);
   const R = 2 + T + nExp() + 1;
   return { x0, y0, eqX, rowY, W: Math.max(1560, 420 + T * 120), H: 96 + R * RH + 52 + 360 };
@@ -1147,7 +1232,7 @@ function frameTo(x0, x1, y0, y1, kmin, kmax) {
 // bring a node into view, framed with the nodes its gradient comes from (and its calculation box)
 function goTo(id) {
   const n = G.N[id], xs = [n.x - n.w / 2, n.x + n.w / 2], ys = [nTop(n), nTop(n) + n.sh];
-  for (const f of feedsOf(id)) { const c = G.N[f.c]; xs.push(c.x); ys.push(c.y); }
+  for (const f of feedsOf(id)) { if (!fvis(f.c)) continue; const c = G.N[f.c]; xs.push(c.x); ys.push(c.y); }
   if (isCalc(id)) { const L = calcLayout(id); xs.push(L.cx - L.W / 2, L.cx + L.W / 2); ys.push(L.cy + 40 + (/^h\d+$/.test(id) ? 70 : 0)); }
   return frameTo(Math.min(...xs) - 140, Math.max(...xs) + 140, Math.min(...ys) - 110, Math.max(...ys) + 110, 0.3, 0.95);
 }
@@ -1272,7 +1357,7 @@ const ptsD = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + 
 function tracesSvg() {
   let s = '';
   for (const id of G.steps) {
-    if (!isKey(id) || !done[id] || (id[0] === '2') !== p2On()) continue;
+    if (!isKey(id) || !done[id] || (id[0] === '2') !== p2On() || !fvis(id.replace(/^2:/, ''))) continue;
     s += `<path class="trace set" d="${ptsD(tracePts(chainOf(id.replace(/^2:/, ''))))}"/>`;
   }
   if (trace) s += `<path class="trace" d="${ptsD(trace)}"/>`;
@@ -1323,7 +1408,8 @@ async function stepOne(id, alive) {
 // Phase 2 begins: the cut shortcut draws back in, and the nodes on the cell-state route clear, ready for its gradients.
 async function restoreStep(alive) {
   sel = null; renderAll();
-  await frameTo(-340, G.T * BW + 200, YC - 260, YC + 420, 0.08, 0.6); if (!alive()) return;
+  if (G.compact) await fit(true); else await frameTo(-340, G.T * BW + 200, YC - 260, YC + 420, 0.08, 0.6);
+  if (!alive()) return;
   restoreAnim = true; done.p2 = true; renderAll(); restoreAnim = false;
   await wait(1400 / bsp());
 }
@@ -1340,9 +1426,14 @@ async function stepGroup(sids, alive) {
   await Promise.all(lasts.map(id => flowIn(id))); if (!alive()) return;
   lasts.forEach(id => { done[key(id)] = true; }); boost = 1; renderAll();
 }
+const hiddenStep = id => !isDeriv(id) && id !== 'p2' && (G.groups[id] || [id]).every(x => !fvis(x.replace(/^2:/, '')));
 async function setNext() {
   if (busy) return;
-  const id = cur();
+  let id = cur();
+  if (cfg.focus && id && hiddenStep(id)) {
+    while (id && hiddenStep(id)) { for (const x of G.groups[id] || [id]) done[x] = true; id = cur(); }
+    renderAll();
+  }
   if (!id) { stopPlay(); fit(true); return; }
   busy = true; updateButtons();
   const gen = G, ep = epoch, alive = () => G === gen && epoch === ep;
@@ -1419,7 +1510,7 @@ function syncKnobs() { $('#kT').value = cfg.T; $('#oT').textContent = String(cfg
 function setCfg(patch) {
   clearKey(); pause(); stopPlay(); setPaused(false); epoch++; busy = false; done = {};
   const full = shown >= total();
-  cfg = Object.assign({}, cfg, patch); G = build(cfg); sel = null;
+  cfg = Object.assign({}, cfg, patch); G = makeG(); sel = null;
   shown = full || back() ? total() : Math.min(shown, total()); save();
   syncKnobs(); renderAll(); fit(false);
 }
@@ -1457,6 +1548,7 @@ document.addEventListener('keydown', e => {
 if (back()) shown = total();
 syncKnobs();
 syncMode();
+syncFocus();
 setDur();
 renderAll();
 // refit whenever the stage changes size, until the user moves the view themselves
