@@ -1,17 +1,21 @@
 # Stepwise
 
-An interactive, step-through tutorial on recurrent neural networks (RNNs). Code sits on the left, and a dark animated stage on the right shows what each line does to the vectors and matrices. Narration and step controls sit under the stage.
+Tutorials on recurrent neural networks: how an RNN step works, how it's trained through time (BPTT), and how the LSTM keeps its gradients alive.
 
 ## Run it
 
-It's a single self-contained HTML file with no build step. Open `index.html` in a browser, or serve the folder:
+There's no build step. Serve the folder and open the landing page, `index.html`, which lists every tutorial:
 
 ```sh
 python3 -m http.server 8000
 # then visit http://localhost:8000
 ```
 
-Fonts load from Google Fonts. Everything else is inline.
+Fonts load from Google Fonts. Everything else is local.
+
+## Interactive explorations
+
+The standalone pages at the root are interactive deep dives, linked from the landing page under their topic: `bptt-by-hand.html`, `gradient-flow.html` and `rnn-vanishing-gradients.html` (BPTT), and `lstm-gradient-flow.html`, `lstm-toy.html` and `lstm-vanishing-gradients.html` (LSTM).
 
 ## Written tutorials
 
