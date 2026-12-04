@@ -550,7 +550,7 @@ function hCalcLayout(id) {
   op(' = ');
   feedsA(n).forEach((f, i) => {
     if (i) op(' + ');
-    pill(fmt(G.N[f.c].g), 'g', gradPt(f.c), `${G.N[f.c].label} grad`, f.c);
+    pill(fmt(G.N[f.c].g), 'g', f.hw ? opPt('mf' + f.c.slice(2)) : gradPt(f.c), `${G.N[f.c].label} grad`, f.c);
     op(' \u00d7 ');
     pill((f.fn || fmt(f.fv)).replace(/\^2/g, '\u00b2'), 'v', valPt(f.fid), `${G.N[f.fid].label} value`, f.fid);
   });
@@ -1014,12 +1014,17 @@ async function stepOne(id, alive) {
   boost = isFast(x) ? 2 : 1;
   sel = x; renderAll();
   const wm = /^wh(\d+)$/.exec(x);
-  if (wm) await panPts(routePts(+wm[1], P2() ? 2 : 1)); else await goTo(x);
+  // phase 2's c_t: its gradient comes back along the highway from c_{t+1}, through the + and into the x f
+  const hwIn = nd.kind === 'c' && feedsA(nd).some(f => f.hw);
+  if (wm) await panPts(routePts(+wm[1], P2() ? 2 : 1));
+  else if (hwIn) { const L = calcLayout(x); await panPts([...hwPts(+x.slice(1)), [L.cx - L.W / 2, L.cy - 30], [L.cx + L.W / 2, L.cy + 30]]); }
+  else await goTo(x);
   if (!alive()) return;
   // a gradient copied unchanged through a +: W_xg·x_t, W_hg·h_t, i·g, f·c
   const fa = feedsA(nd), pass = fa.length === 1 && fa[0].fs === '1';
   const calc = nd.kind === 'h' || nd.kind === 'c'; // worked in a box: grad = sum of (grad of what it feeds) x (local derivative)
   if (wm) await routeFly(+wm[1], alive);
+  else if (hwIn) await highwayFly(+x.slice(1), alive);
   else if (pass) await passFly(x);
   else await flowIn(x);
   if (!alive()) return;
@@ -1168,6 +1173,20 @@ async function routeFly(t, alive) {
   const pEl = fxAdd(hcPill(res, res.x, res.y, 'flying')).firstChild;
   await runPath(pEl, [[res.x, res.y], op], v); if (!alive()) return;
   await runPath(pEl, [op, gradPt('wh' + t)], v, { trail });
+}
+// The highway, one step back: c_{t+1}'s gradient leaves its grad strip, is copied unchanged through the + into f_t·c_t,
+// and arrives at the x f. c_t's box then multiplies it by f_t (f_t's value flies down from f_t) and adds the h-path term.
+async function highwayFly(t, alive) {
+  if (!$('#fx') || reduced) return;
+  const ids = ['c' + (t + 1), 'pc' + t, 'fc' + t, 'mf' + t], P = ids.map(ptOf), sp = speed();
+  const trail = { el: fxAdd('<polyline class="route hw" points=""/>').firstChild, pts: [P[0]] };
+  const it0 = id => mkIt(fmt(G.N[id].g), 'g', famOf(id));
+  const el = fxAdd(hcPill(it0(ids[0]), P[0][0], P[0][1], 'flying')).firstChild;
+  await wait(250 / sp); if (!alive()) return;
+  await runPath(el, P, 0.6 * sp, { trail, onSeg: k => { const id = ids[k]; if (id && G.N[id].kind !== 'op') setPill(el, it0(id)); } });
+  if (!alive()) return;
+  await wait(200 / sp);
+  el.parentNode.remove();
 }
 // Phase 2 begins: a blue pulse runs left along the cell row from c_T to c_0, through every x f, and the cut edges join up.
 async function restoreHW(alive) {
