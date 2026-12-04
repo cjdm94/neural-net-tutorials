@@ -1,0 +1,188 @@
+/* Shared styles for the long-form tutorial pages (tutorial-1.html ... tutorial-4.html).
+   Light article page with dark 3Blue1Brown-style plots, using the same vector colours as index.html. */
+:root {
+  --bg: #fbfbfa;
+  --fg: #1b2230;
+  --body: #2d3644;
+  --muted: #677385;
+  --rule: #e2e5ea;
+  --card: #ffffff;
+  --stage: #0d1117;
+  --stage-fg: #e6ebf2;
+  --code-bg: #131a26;
+
+  --x: #ffd84d;        /* input vector x */
+  --i: #83c167;        /* i-hat / column 1 */
+  --j: #fc6255;        /* j-hat / column 2 */
+  --r1: #58c4dd;       /* row 1 */
+  --r2: #c59bff;       /* row 2 */
+  --m1: #83c167;       /* W_hh row 1 */
+  --m2: #ff79c6;       /* W_hh row 2 */
+  --hm: #f4a261;       /* memory h */
+
+  /* soft tints for highlighted text and matrix cells on the light page */
+  --t-x: #fff1b8;
+  --t-i: #d8f0cc;
+  --t-j: #ffd6d1;
+  --t-r1: #cdeef6;
+  --t-r2: #e7d9ff;
+  --t-hm: #ffe0c7;
+  --t-m2: #ffd3ec;
+
+  --font-math: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 16px; line-height: 1.65; }
+:focus-visible { outline: 2px solid #b07400; outline-offset: 2px; }
+a { color: #2a6fb0; }
+
+/* top bar */
+.top {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(251, 251, 250, 0.92); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--rule);
+}
+.brand { font-family: var(--font-math); font-size: 20px; font-weight: 600; color: var(--fg); text-decoration: none; }
+.brand i { color: #b98a00; font-weight: 400; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs a { text-decoration: none; color: var(--muted); font-size: 13.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid transparent; }
+.tabs a:hover { border-color: var(--rule); color: var(--fg); }
+.tabs a[aria-current="page"] { background: var(--fg); color: #fff; }
+
+/* article column with margin notes */
+.page { max-width: 760px; margin: 0 auto; padding: 36px 16px 80px; }
+.hero { text-align: center; margin-bottom: 28px; }
+.hero h1 { font-size: clamp(34px, 6vw, 48px); line-height: 1.1; margin: 0 0 10px; letter-spacing: -0.01em; }
+.hero .codechip { font-size: 15px; }
+h2 { font-size: 24px; line-height: 1.3; margin: 56px 0 14px; }
+h3 { font-size: 17px; margin: 36px 0 8px; }
+p { margin: 0 0 16px; color: var(--body); }
+.lede { font-size: 17px; }
+strong { color: var(--fg); }
+
+.codechip {
+  display: inline-block; font-family: var(--font-code); font-size: 0.86em; line-height: 1.5;
+  background: var(--code-bg); color: #e6ebf2; padding: 2px 9px; border-radius: 4px; white-space: nowrap;
+}
+.codechip.big { font-size: 15px; padding: 5px 12px; }
+.center { text-align: center; margin: 22px 0; }
+.stack { display: grid; justify-items: center; gap: 10px; margin: 26px 0; }
+
+mark { color: inherit; padding: 0 2px; border-radius: 3px; }
+mark.x { background: var(--t-x); } mark.r1 { background: var(--t-r1); } mark.r2 { background: var(--t-r2); }
+mark.hm { background: var(--t-hm); } mark.i { background: var(--t-i); } mark.j { background: var(--t-j); } mark.m2 { background: var(--t-m2); }
+.w-barked { --w: #ff6fb5; --wt: #ffd3ec; } .w-ran { --w: #b48cff; --wt: #e7d9ff; } .w-mat { --w: #6fcf5f; --wt: #d8f0cc; }
+.w-sofa { --w: #4fc3e0; --wt: #cdeef6; } .w-the { --w: #f2c94c; --wt: #fff1b8; } .w-dog { --w: #f0644f; --wt: #ffd6d1; }
+mark.w { background: var(--wt); }
+
+/* margin notes: in the right/left gutter on wide screens, inline callouts otherwise */
+.note {
+  font-size: 13.5px; line-height: 1.55; color: var(--muted);
+  border-left: 2px solid var(--rule); padding: 2px 0 2px 12px; margin: 0 0 18px;
+}
+.note b { color: var(--fg); font-weight: 600; }
+@media (min-width: 1240px) {
+  .note { float: right; clear: right; width: 210px; margin: 4px -250px 16px 0; }
+  .note.left { float: left; clear: left; margin: 4px 0 16px -250px; border-left: 0; border-right: 2px solid var(--rule); padding: 2px 12px 2px 0; text-align: right; }
+}
+.flag {
+  background: #fff6dc; border: 1px solid #f1d98a; border-radius: 8px; padding: 10px 14px;
+  font-size: 14px; color: #5a4600; margin: 0 0 24px;
+}
+
+/* figures */
+figure { margin: 26px 0; display: grid; justify-items: center; gap: 8px; }
+figcaption { font-size: 13px; color: var(--muted); text-align: center; max-width: 60ch; }
+.figrow { display: flex; align-items: center; justify-content: center; gap: 14px 18px; flex-wrap: wrap; margin: 26px 0; }
+.figrow > figure { margin: 0; }
+.plot { display: block; width: 100%; height: auto; border-radius: 4px; background: var(--stage); }
+.plot-w-xs { max-width: 200px; } .plot-w-s { max-width: 260px; } .plot-w-m { max-width: 340px; } .plot-w-l { max-width: 440px; }
+.arrowto { color: var(--muted); font-size: 22px; }
+
+/* math: matrices and vectors rendered as bracketed grids */
+.eqn { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; font-family: var(--font-math); font-size: 19px; }
+.eqbox { background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 16px; display: grid; gap: 10px; justify-items: start; max-width: 100%; overflow-x: auto; }
+.eqbox.center { justify-items: center; margin-left: auto; margin-right: auto; width: fit-content; }
+.mx {
+  display: inline-grid; gap: 2px; padding: 2px 4px; position: relative;
+  font-family: var(--font-code); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.mx::before, .mx::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px; border: 1.5px solid var(--fg); }
+.mx::before { left: 0; border-right: 0; } .mx::after { right: 0; border-left: 0; }
+.mx > span { padding: 1px 7px; border-radius: 3px; min-width: 2.6em; }
+.mx.c1 { grid-template-columns: auto; } .mx.c2 { grid-template-columns: auto auto; }
+.mx .r { display: contents; }
+.mx .lbl { font-family: var(--font-math); font-style: italic; font-size: 13px; text-align: left; color: var(--muted); padding-left: 10px; }
+.t-x { background: var(--t-x); } .t-i { background: var(--t-i); } .t-j { background: var(--t-j); } .t-r1 { background: var(--t-r1); }
+.t-r2 { background: var(--t-r2); } .t-hm { background: var(--t-hm); } .t-m2 { background: var(--t-m2); } .t-w { background: var(--wt); }
+.mi { font-style: italic; }
+.op { color: var(--muted); }
+.tag { font-family: var(--font-ui); font-size: 12px; color: var(--muted); }
+
+/* concept card diagram at the top of each tutorial */
+.concept { display: grid; grid-template-columns: repeat(2, minmax(0, 190px)); justify-content: center; gap: 10px 28px; margin: 30px auto 10px; position: relative; }
+.concept .card { border: 1.5px solid var(--fg); border-radius: 6px; background: var(--card); padding: 10px 12px; font-size: 13px; line-height: 1.45; color: var(--body); }
+.concept .card b { display: block; font-family: var(--font-code); font-size: 13px; color: var(--fg); margin-bottom: 4px; }
+.concept .card.x { background: #ffd34d; border-color: #c99a00; }
+.concept .card.h { background: #2f8cf0; border-color: #1764b8; color: #eef6ff; }
+.concept .card.h b { color: #fff; }
+.concept .out { grid-column: 1 / -1; justify-self: center; }
+.concept svg { grid-column: 1 / -1; width: 100%; height: 36px; display: block; }
+.concept svg path { fill: none; stroke: var(--fg); stroke-width: 1.3; }
+.concept .out .card { font-family: var(--font-code); font-size: 13px; text-align: center; }
+
+/* the RNN source with the line this tutorial is about highlighted */
+details.src { background: var(--code-bg); border-radius: 8px; margin: 24px 0; color: #e6ebf2; }
+details.src summary { cursor: pointer; padding: 10px 14px; font-size: 13.5px; color: #aab6c8; }
+details.src pre { margin: 0; padding: 4px 0 14px; overflow-x: auto; font-family: var(--font-code); font-size: 13px; line-height: 1.6; }
+details.src .ln { display: block; padding: 0 14px 0 0; border-left: 3px solid transparent; }
+details.src .ln.on { background: rgba(255, 216, 77, 0.1); border-left-color: var(--x); }
+details.src .no { display: inline-block; width: 3.2em; padding-right: 1em; text-align: right; color: #5d6b80; user-select: none; }
+.k { color: #c59bff; } .n { color: #f4a261; } .s { color: #9fd47c; } .sf { color: #58c4dd; } .at { color: var(--x); }
+
+/* neuron diagrams */
+.neuron { max-width: 300px; }
+.neuron text { font-family: var(--font-code); }
+
+/* bar charts (scores and softmax) */
+.bars { background: var(--stage); color: var(--stage-fg); border-radius: 6px; padding: 12px 14px; font-size: 12.5px; display: grid; gap: 5px; min-width: 240px; }
+.bars .ttl { font-family: var(--font-math); font-style: italic; color: #aab6c8; font-size: 13px; margin-bottom: 2px; }
+.bars .row { display: grid; grid-template-columns: 4.2em minmax(0, 1fr) 3.6em; gap: 8px; align-items: center; }
+.bars .row .w { font-family: var(--font-math); font-style: italic; color: var(--w); }
+.bars .track { position: relative; height: 11px; }
+.bars .track i { position: absolute; top: 0; bottom: 0; background: var(--w); border-radius: 2px; }
+.bars .track .zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: #5d6b80; }
+.bars .v { font-family: var(--font-code); text-align: right; font-variant-numeric: tabular-nums; color: #c9d2de; }
+
+.vocab { display: grid; gap: 4px; background: var(--stage); padding: 12px 18px; border-radius: 6px; min-width: 150px; }
+.vocab .ttl { font-size: 11px; color: #8593a8; text-align: center; letter-spacing: 0.04em; }
+.vocab span { font-family: var(--font-math); font-style: italic; text-align: center; padding: 1px 12px; border-radius: 3px; color: #10151d; background: var(--w); }
+
+.pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 60px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 14px; }
+.pager a { text-decoration: none; }
+.pager .next { margin-left: auto; text-align: right; }
+
+table.cmp { border-collapse: collapse; margin: 18px auto; font-size: 14px; }
+table.cmp th, table.cmp td { padding: 6px 12px; border-bottom: 1px solid var(--rule); text-align: left; }
+table.cmp th { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.03em; }
+table.cmp td.num { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 700px) {
+  .top { position: static; }
+  .arrowto { display: none; }
+}
+
+/* code chips whose terms are boxed in the colour of the vector they stand for */
+.codechip .bx { border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; }
+.codechip .bx.hm { color: #f4a261; } .codechip .bx.mem { color: #9aa6b8; } .codechip .bx.in { color: #ffd84d; }
+.codechip .bx.hh { color: #83c167; } .codechip .bx.ng { color: #9ee3f5; } .codechip .bx.nb { color: #ffb3d9; }
+mark.box { background: transparent; border: 1px solid #9aa6b8; color: var(--muted); }
+mark.hh { background: #d8f0cc; }
+mark.good { background: #ffd3ec; } mark.bad { background: #cdeef6; }
+.strike { text-decoration: line-through; text-decoration-color: #e0533f; text-decoration-thickness: 2px; opacity: 0.75; }

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial 3: The nonlinearity</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+</head>
+<body data-tutorial="3">
+<main class="page">
+  <header class="hero">
+    <h1>Tutorial 3</h1>
+    <span class="codechip big">self.h = np.maximum(0, memory_part + input_part)</span>
+  </header>
+
+  <details class="src" data-lines="20"></details>
+
+  <h2>(3) The nonlinearity</h2>
+  <p>Let's walk through an example step by step. We're going to pass four sentences, broken down into words, through a pre-trained network that has already learned useful weights. Before processing each sentence, the hidden state is reset. Our four sentences are <mark class="good">"good"</mark>, <mark class="bad">"bad"</mark>, "not good" and "not bad". We'll see how the operations of the network position those sentences in hidden space, and how those positions look when we apply a nonlinearity versus when we don't.</p>
+  <p>First, let's represent each word as a vector in 2D space. I've hand-picked them (and the weight matrices) for the demo. In a real model the word vectors and weights are learned during training, and they usually have many more dimensions. For an intuitive demo, I'm going to say that "good" and "bad", as semantic opposites, point in different directions (tending east and tending west). But they both tend north, because they appear in similar contexts (as descriptors). "Not" stands apart, because functionally it's a rather different word from the other two.</p>
+  <figure><div id="p-words" style="width:min(100%, 360px)"></div></figure>
+
+  <h3>Sentence 1</h3>
+  <h3>Input 1: "good", represented as the vector (1, 1.5)</h3>
+  <p>Just as before, our first step is to apply our transformation (the weight matrix learned during training) to our <mark class="good">input</mark>. This gives us our new <mark class="x">transformed "good" vector</mark>.</p>
+  <p class="center"><span class="codechip big">input_part = self.W_xh @ x</span></p>
+  <figure><div id="p-s1a" style="width:min(100%, 360px)"></div></figure>
+  <p>Then we apply another transformation to our current hidden state (memory). Since this is the first input of the sentence, the memory is empty, so we're multiplying our learned weight matrix by the zero vector, which just gives the zero vector.</p>
+  <p class="center"><span class="codechip big">memory_part = self.W_hh @ self.h</span></p>
+  <p>Then we add our two transformed vectors together. <strong>We're going to remove the nonlinearity here</strong>, and we'll see the effects of this later!</p>
+  <div class="stack">
+    <span class="codechip big">self.h = <span class="strike">np.maximum(0, </span>memory_part + input_part<span class="strike">)</span></span>
+    <span class="codechip big">self.h = memory_part + input_part</span>
+  </div>
+  <p>Since the <mark class="box">memory</mark> is empty, the sum just leaves us with the <mark class="x">transformed input</mark> vector.</p>
+  <figure><div id="p-s1b" style="width:min(100%, 360px)"></div></figure>
+
+  <h3>Sentence 2</h3>
+  <h3>Input 1: "bad", represented as the vector (−1, 1.5)</h3>
+  <p>We repeat the process above. Multiplying the vector <mark class="bad">"bad"</mark> by the learned weight matrix gives us a <mark class="x">transformed input</mark>.</p>
+  <figure><div id="p-s2a" style="width:min(100%, 360px)"></div></figure>
+  <p>And since this is a new sentence, the <mark class="box">hidden state (memory)</mark> has been reset, so the <mark class="box">transformed hidden-state vector</mark> is just zero. We add the <mark class="x">transformed input vector</mark> to the <mark class="box">transformed hidden-state vector</mark> to get our new "bad" vector, projected into hidden space.</p>
+  <figure><div id="p-s2b" style="width:min(100%, 360px)"></div></figure>
+
+  <h3>Sentence 3</h3>
+  <h3>Input 1: "not", represented as the vector (0.6, −0.5)</h3>
+  <p>First we apply our weight matrix to our <mark class="hm">input vector</mark> to get our <mark class="x">transformed input</mark>. Since the memory is empty, the sum is just the <mark class="x">transformed "not" input vector</mark>.</p>
+  <p class="center"><span class="codechip big"><span class="bx hm">self.h</span> = <span class="bx mem">memory_part</span> + <span class="bx in">input_part</span></span></p>
+  <figure><div id="p-s3a" style="width:min(100%, 360px)"></div></figure>
+  <p>Remember: this sum (our <mark class="x">transformed input vector</mark>) becomes our new <mark class="box">hidden state (memory)</mark>.</p>
+
+  <h3>Input 2: "good", represented as the vector <mark class="x">(1, 1.5)</mark></h3>
+  <p>First we transform our input vector, which gives a new transformed input vector.</p>
+  <p class="center"><span class="codechip big">input_part = self.W_xh @ x</span></p>
+  <figure><div id="p-s3b" style="width:min(100%, 360px)"></div></figure>
+  <p>Then we transform our hidden state (memory), which is currently the previous input, <mark class="hm">the "not" vector</mark>. This gives a transformed <mark class="hh">hidden-state vector</mark>.</p>
+  <p class="center"><span class="codechip big">memory_part = self.W_hh @ self.h</span></p>
+  <figure><div id="p-s3c" style="width:min(100%, 360px)"></div></figure>
+  <p>And finally we add our <mark class="x">transformed input vector</mark> to our <mark class="hh">transformed hidden-state vector</mark>. This is effectively a combination of the vectors "not" and "good": a new vector representing the phrase "not good".</p>
+  <p class="center"><span class="codechip big"><span class="bx ng">self.h</span> = <span class="bx hh">memory_part</span> + <span class="bx in">input_part</span></span></p>
+  <figure><div id="p-s3d" style="width:min(100%, 360px)"></div></figure>
+
+  <h3>Sentence 4</h3>
+  <h3>Input 1: "not", represented as the vector (0.6, −0.5)</h3>
+  <p>This is just a repeat of sentence 3, input 1. First we apply our weight matrix to our <mark class="hm">input vector</mark> to get our <mark class="x">transformed input</mark>. Since the memory was reset to empty for the new sentence, the sum is just the <mark class="x">transformed "not" input vector</mark>.</p>
+  <p class="center"><span class="codechip big">input_part = self.W_xh @ x</span></p>
+  <figure><div id="p-s4a" style="width:min(100%, 360px)"></div></figure>
+
+  <h3>Input 2: "bad", represented as the vector (−1, 1.5)</h3>
+  <p>First we transform our <mark class="bad">input vector</mark>, which gives a new <mark class="x">transformed input vector</mark>.</p>
+  <p class="center"><span class="codechip big">input_part = self.W_xh @ x</span></p>
+  <figure><div id="p-s4b" style="width:min(100%, 360px)"></div></figure>
+  <p>Then we transform our hidden state (memory), which is currently the previous input, <mark class="hm">the "not" vector</mark>. This gives a transformed <mark class="hh">hidden-state vector</mark>.</p>
+  <p class="center"><span class="codechip big">memory_part = self.W_hh @ self.h</span></p>
+  <figure><div id="p-s4c" style="width:min(100%, 360px)"></div></figure>
+  <p>And finally we add our <mark class="x">transformed input vector</mark> to our <mark class="hh">transformed hidden-state vector</mark>. This is effectively a combination of the vectors "not" and "bad": a new vector representing the phrase "not bad".</p>
+  <p class="center"><span class="codechip big"><span class="bx nb">self.h</span> = <span class="bx hh">memory_part</span> + <span class="bx in">input_part</span></span></p>
+  <figure><div id="p-s4d" style="width:min(100%, 480px)"></div></figure>
+
+  <h2>The results of removing the nonlinearity from each step's sum</h2>
+  <p>We now have our four sentences plotted as vectors in hidden space. In the sentences "not good" and "not bad", our vector "not" (stored in the hidden-state memory) has the same influence on "good" as it does on "bad": it moves both of them somewhat north-west.</p>
+  <figure><div id="p-lin" style="width:min(100%, 480px)"></div></figure>
+  <p>The result is that the sentences don't cluster in semantically related pairs (["good", "not bad"] and ["bad", "not good"]). It's impossible to draw a straight line through this 2D plane that separates the sentences into those two clusters.</p>
+  <p>This happens because here the word "not" has a <strong>linear</strong> effect on both our adjectives.</p>
+  <figure><div id="p-addnot" style="width:min(100%, 380px)"></div><figcaption>Adding "not" shifts both adjectives by the same arrow.</figcaption></figure>
+  <p>The problem is that language is nonlinear: adding "not" to an adjective doesn't simply increase or reduce its value by a fixed amount.</p>
+  <figure><div id="nl-linear" style="width:min(100%, 380px)"></div></figure>
+  <p>What "not" really does is closer to flipping the sign, but unevenly. "Not good" takes "good" negative, while "not bad" takes "bad" mildly positive. The effect of "not" depends on what it's applied to, so it's an interaction, not an addition. In other words, "not" has a nonlinear effect on the sentences that contain it.</p>
+  <figure><div id="nl-real" style="width:min(100%, 380px)"></div></figure>
+
+  <h2>What happens if we include the nonlinearity</h2>
+  <p>So far, at each input step of each sentence, we've added the transformed input to the transformed hidden-state memory:</p>
+  <p class="center"><span class="codechip big">self.h = memory_part + input_part</span></p>
+  <p>That gives us our four sentence vectors plotted in hidden space.</p>
+  <figure><div id="p-lin2" style="width:min(100%, 480px)"></div></figure>
+  <p>Now let's tweak the sum at each input step. After taking the sum, we pass it through a nonlinearity. Here we use a ReLU function, which just says: "if the sum is negative, output zero; otherwise output the sum". It's applied to each entry of the vector separately.</p>
+  <p class="center"><span class="codechip big">self.h = np.maximum(0, memory_part + input_part)</span></p>
+
+  <aside class="note left">Note: the nonlinearity makes the separation <b>possible</b>. But it doesn't <b>guarantee</b> that any particular weights achieve it. With other weights, the ReLU fold might land in the wrong place and fail to separate the pairs. This illustration assumes the network has already been trained and has learned weights that combine well with the ReLU to produce this nicely organised space. The idea is that a nicely organised space should let the network solve its task effectively. After all, that's exactly how the weights (the transformations) were "chosen" by the network during training: they're the ones that combined well with the ReLU to create a space that helped minimise the loss.</aside>
+  <p>The nonlinear function moves the points as shown below. It effectively bends, or creases, the space, so that our sentences now separate into semantically related clusters: the pair "good" and "not bad", and the pair "bad" and "not good".</p>
+  <figure><div id="p-relu" style="width:min(100%, 480px)"></div><figcaption>Any negative coordinate is snapped to zero. Dashed rings show where each sentence was before the ReLU.</figcaption></figure>
+  <p>And finally, these clusters can be separated with a straight line. So introducing the nonlinearity lets the network model the nonlinear interactions that words like "not" have with other words in their sentences, like "good" and "bad". This is necessary for learning a useful "meaning" space.</p>
+  <figure><div id="p-sep" style="width:min(100%, 480px)"></div></figure>
+  <p class="center"><span class="codechip big">self.h = np.maximum(0, memory_part + input_part)</span></p>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const C = {
+    good: '#e0559a', goodDim: '#6e3352', bad: '#4fa3c7', badDim: '#2c5466', not: '#f4a261', notDim: '#8a5a33',
+    in: '#ffd84d', hh: '#9ccc65', ng: '#9ee3f5', nb: '#ffb3d9', white: '#e6ebf2', grey: '#9aa6b8',
+  };
+  // Word vectors (input space), their transformed versions (W_xh @ x), and W_hh @ h for h = the "not" memory.
+  const X = { good: [1, 1.5], bad: [-1, 1.5], not: [0.6, -0.5] };
+  const T = { good: [1.5, -1.2], bad: [-1.5, 0.3], not: [0.9, 0] };
+  const MEM = [-1.8, 1.35];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+  const S = { good: T.good, bad: T.bad, notGood: add(MEM, T.good), notBad: add(MEM, T.bad) };
+  const relu = v => v.map(n => Math.max(0, n));
+  const box = { x: [-2, 2], y: [-2, 2], width: 360 };
+  const wide = { x: [-4, 2], y: [-2, 2.3], width: 480 };
+
+  // Faint markers for sentences already placed, as on the board.
+  const GHOSTS = {
+    good: { at: S.good, c: C.goodDim, r: 5, op: 1, label: '"good"', lp: [0, 20], anchor: 'middle', size: 12 },
+    bad: { at: S.bad, c: C.badDim, r: 5, op: 1, label: '"bad"', lp: [0, -10], anchor: 'middle', size: 12 },
+    notGood: { at: S.notGood, c: '#3f6f7a', r: 5, op: 1, label: '"not good"', lp: [4, 16], anchor: 'middle', size: 12 },
+  };
+  const ghost = k => GHOSTS[k];
+  const reset = { at: [0, 0], c: C.white, hollow: true, dash: '2 2', r: 6, label: 'h = 0 (reset)', lp: [-10, 20], anchor: 'start', lc: C.grey, size: 12 };
+  const hNot = { at: T.not, c: C.not, r: 5, op: 1, label: 'h (memory of "not")', lp: [-4, 18], anchor: 'start', size: 12 };
+
+  Tut.plot('p-words', { x: [-2, 2], y: [-1.2, 2], width: 360, alt: 'Word vectors: "good" (1, 1.5), "bad" (−1, 1.5), "not" (0.6, −0.5).',
+    vecs: [
+      { to: X.good, c: C.good, label: '"good"', lp: [6, -6] },
+      { to: X.bad, c: C.bad, label: '"bad"', lp: [-6, -6] },
+      { to: X.not, c: C.not, label: '"not"', lp: [8, 10] },
+    ] });
+
+  // Sentence 1
+  Tut.plot('p-s1a', { ...box, alt: '"good" (1, 1.5) is transformed to (1.5, −1.2).',
+    vecs: [{ to: X.good, c: C.goodDim, label: 'x = "good"', lp: [-6, -8] }, { to: T.good, c: C.in, label: 'W_xh x', lp: [-6, -16] }] });
+  Tut.plot('p-s1b', { ...box, alt: 'With an empty memory, the sum is the transformed input (1.5, −1.2).',
+    vecs: [{ to: X.good, c: C.goodDim, label: 'x = "good"', lp: [-6, -8] }, { to: T.good, c: C.in, label: 'W_xh x', lp: [-6, -16] }],
+    dots: [reset, { at: S.good, c: C.good, r: 6, op: 1, label: 'sum', lc: C.white, lp: [10, 4], size: 12 },
+      { at: S.good, c: C.good, r: 0, label: '"good"', lp: [0, 22], anchor: 'middle', size: 12 }] });
+
+  // Sentence 2
+  Tut.plot('p-s2a', { ...box, alt: '"bad" (−1, 1.5) is transformed to (−1.5, 0.3).',
+    vecs: [{ to: X.bad, c: C.badDim, label: 'x = "bad"', lp: [-6, -8] }, { to: T.bad, c: C.in, label: 'W_xh x', lp: [60, -6] }],
+    dots: [ghost('good')] });
+  Tut.plot('p-s2b', { ...box, alt: 'With an empty memory, "bad" lands at (−1.5, 0.3).',
+    vecs: [{ to: X.bad, c: C.badDim, label: 'x = "bad"', lp: [-6, -8] }, { to: T.bad, c: C.in, label: 'W_xh x', lp: [60, -6] }],
+    dots: [ghost('good'), reset, { at: S.bad, c: C.bad, r: 6, op: 1, label: '"bad"', lp: [0, -12], anchor: 'middle', size: 12 },
+      { at: S.bad, c: C.bad, r: 0, label: 'sum', lc: C.white, lp: [10, 4], size: 12 }] });
+
+  // Sentence 3
+  const s3a = (extra = []) => ({ ...box,
+    vecs: [{ to: X.not, c: C.notDim, label: 'x = "not"', lp: [-4, 22], anchor: 'start' }, { to: T.not, c: C.in, label: 'W_xh x', lp: [-6, -12], anchor: 'middle' }],
+    dots: [ghost('good'), ghost('bad'), ...extra, { at: T.not, c: C.not, r: 5, op: 1 }] });
+  Tut.plot('p-s3a', { ...s3a(), alt: '"not" (0.6, −0.5) is transformed to (0.9, 0), which becomes the memory.' });
+  Tut.plot('p-s3b', { ...box, alt: '"good" is transformed to (1.5, −1.2) while the memory holds "not" at (0.9, 0).',
+    vecs: [{ to: X.good, c: C.goodDim, label: 'x = "good"', lp: [-6, -8] }, { to: T.good, c: C.in, label: 'W_xh x', lp: [-6, 30], anchor: 'start' }],
+    dots: [ghost('good'), ghost('bad'), hNot] });
+  const memPlot = (inp, extra = []) => ({ ...box,
+    vecs: [{ to: inp, c: C.in, op: 0.5, w: 2.5, label: 'W_xh x', lp: [-30, -8], anchor: 'start' }, { to: MEM, c: C.hh, label: 'W_hh h', lp: [-30, 22], anchor: 'start' }],
+    dots: [ghost('good'), ghost('bad'), ...extra, hNot] });
+  Tut.plot('p-s3c', { ...memPlot(T.good), alt: 'The memory of "not" is transformed to W_hh h = (−1.8, 1.35).' });
+  Tut.plot('p-s3d', { ...box, alt: 'Memory part plus input part: "not good" lands at (−0.3, 0.15).',
+    vecs: [{ to: MEM, c: C.hh, label: 'W_hh h', lp: [-30, 22], anchor: 'start' }, { from: MEM, to: S.notGood, c: C.in, label: 'W_xh x', lp: [-40, -20], anchor: 'start' }],
+    dots: [ghost('good'), ghost('bad'), hNot, { at: S.notGood, c: C.ng, r: 6, op: 1, label: 'sum', lc: C.white, lp: [10, 0], size: 12 },
+      { at: S.notGood, c: C.ng, r: 0, label: '"not good"', lp: [0, 20], anchor: 'middle', size: 12 }] });
+
+  // Sentence 4
+  Tut.plot('p-s4a', { ...s3a([ghost('notGood')]), alt: '"not" is transformed to (0.9, 0) again.' });
+  Tut.plot('p-s4b', { ...box, alt: '"bad" is transformed to (−1.5, 0.3) while the memory holds "not".',
+    vecs: [{ to: X.bad, c: C.badDim, label: 'x = "bad"', lp: [-6, -8] }, { to: T.bad, c: C.in, label: 'W_xh x', lp: [60, -6] }],
+    dots: [ghost('good'), ghost('bad'), ghost('notGood'), hNot] });
+  Tut.plot('p-s4c', { ...memPlot(T.bad, [ghost('notGood')]), alt: 'The memory of "not" is transformed to (−1.8, 1.35) again.' });
+  Tut.plot('p-s4d', { ...wide, alt: 'Memory part plus input part: "not bad" lands at (−3.3, 1.65).',
+    vecs: [{ to: MEM, c: C.hh, label: 'W_hh h', lp: [-6, 18], anchor: 'start' }, { from: MEM, to: S.notBad, c: C.in, label: 'W_xh x', lp: [60, 16], anchor: 'start' }],
+    dots: [ghost('good'), ghost('bad'), ghost('notGood'), hNot,
+      { at: S.notBad, c: C.nb, r: 6, op: 1, label: '"not bad"', lp: [0, -12], anchor: 'middle', size: 12 },
+      { at: S.notBad, c: C.nb, r: 0, label: 'sum', lc: C.white, lp: [10, 6], size: 12 }] });
+
+  // The four sentences without ReLU: a parallelogram whose diagonals cross at one midpoint.
+  const sentenceDots = P => [
+    { at: P.notBad, c: C.nb, r: 6, op: 1, label: '"not bad"', lp: [0, -12], anchor: 'middle', size: 13 },
+    { at: P.bad, c: C.bad, r: 6, op: 1, label: '"bad"', lp: [0, -12], anchor: 'middle', size: 13 },
+    { at: P.notGood, c: C.ng, r: 6, op: 1, label: '"not good"', lp: [0, 22], anchor: 'middle', size: 13 },
+    { at: P.good, c: C.good, r: 6, op: 1, label: '"good"', lp: [-6, -10], anchor: 'end', size: 13 },
+  ];
+  const mid = [(S.notBad[0] + S.good[0]) / 2, (S.notBad[1] + S.good[1]) / 2];
+  const linSpec = alt => ({ ...wide, alt,
+    polys: [{ pts: [S.notBad, S.bad, S.good, S.notGood], stroke: C.grey, w: 1.2, op: 0.7 }],
+    segs: [{ a: S.notBad, b: S.good, c: C.good }, { a: S.bad, b: S.notGood, c: C.ng }],
+    dots: [...sentenceDots(S), { at: mid, c: '#fc6255', r: 4, op: 1 }] });
+  Tut.plot('p-lin', linSpec('Without ReLU the four sentences form a parallelogram; no straight line separates the pairs.'));
+  Tut.plot('p-lin2', linSpec('The same four sentence vectors without ReLU.'));
+
+  Tut.plot('p-addnot', { x: [-2, 2.6], y: [-1.1, 2], width: 380, alt: 'Adding "not" shifts "good" and "bad" by the same arrow.',
+    vecs: [
+      { to: X.bad, c: C.bad, label: '"bad"', lp: [-6, -6] },
+      { to: X.good, c: C.good, label: '"good"', lp: [6, -6] },
+      { to: X.not, c: C.not, label: '"not"', lp: [8, 12] },
+      { from: X.good, to: add(X.good, X.not), c: C.notDim, w: 2.5 },
+      { from: X.bad, to: add(X.bad, X.not), c: C.notDim, w: 2.5 },
+      { to: add(X.good, X.not), c: C.ng, label: '"not good"', lp: [8, 6] },
+      { to: add(X.bad, X.not), c: C.nb, label: '"not bad"', lp: [-30, 10], anchor: 'end' },
+    ] });
+
+  // Sentiment number lines: what a linear "not" does vs what "not" really does.
+  function numberLine(id, alt, marks) {
+    const W = 380, H = 150, X0 = 30, X1 = 350, xs = v => X0 + (v + 3) / 6 * (X1 - X0), y = 82;
+    let s = `<svg class="plot" viewBox="0 0 ${W} ${H}" role="img" aria-label="${alt}"><g font-family="var(--font-code)" font-size="10" fill="#8593a8">`;
+    s += `<line x1="${X0 - 8}" y1="${y}" x2="${X1 + 8}" y2="${y}" stroke="#8593a8"/>`;
+    for (let v = -3; v <= 3; v++) s += `<line x1="${xs(v)}" y1="${y - 4}" x2="${xs(v)}" y2="${y + 4}" stroke="#8593a8"/><text x="${xs(v)}" y="${y + 16}" text-anchor="middle">${String(v).replace('-', '−')}</text>`;
+    s += `<text x="${xs(0)}" y="${y + 30}" text-anchor="middle">neutral</text></g>`;
+    s += `<text x="${X0}" y="${y + 30}" fill="${C.bad}" font-family="var(--font-math)" font-style="italic" font-size="13">← negative</text>`;
+    s += `<text x="${X1}" y="${y + 30}" text-anchor="end" fill="${C.good}" font-family="var(--font-math)" font-style="italic" font-size="13">positive →</text>`;
+    marks.forEach(m => {
+      const a = xs(m.from), b = xs(m.to), lift = m.up ? -m.h : m.h;
+      s += `<path d="M${a} ${y} Q${(a + b) / 2} ${y + lift * 2} ${b} ${y}" fill="none" stroke="#e6ebf2" stroke-dasharray="4 3"/>`;
+      s += `<circle cx="${a}" cy="${y}" r="6" fill="${m.c}"/><circle cx="${b}" cy="${y}" r="6" fill="#0d1117" stroke="${m.c2}" stroke-width="2"/>`;
+      s += `<text x="${a}" y="${y - 12}" text-anchor="middle" fill="${m.c}" font-family="var(--font-math)" font-style="italic" font-size="13">"${m.word}"</text>`;
+      s += `<text x="${(a + b) / 2}" y="${m.up ? 18 : H - 8}" text-anchor="middle" fill="${m.ok ? '#9ccc65' : '#fc6255'}" font-family="var(--font-math)" font-style="italic" font-size="13">"not ${m.word}" = ${String(m.to).replace('-', '−')} ${m.ok ? '✓' : '✗'}</text>`;
+    });
+    document.getElementById(id).innerHTML = s + '</svg>';
+  }
+  numberLine('nl-linear', 'If "not" were linear it would shift both words by −1: "not good" = 1 and "not bad" = −3, both wrong.', [
+    { word: 'good', from: 2, to: 1, c: C.good, c2: C.good, up: true, h: 14, ok: false },
+    { word: 'bad', from: -2, to: -3, c: C.bad, c2: C.bad, up: false, h: 14, ok: false },
+  ]);
+  numberLine('nl-real', 'What "not" really does: "not good" = −1.2 and "not bad" = 1.2.', [
+    { word: 'good', from: 2, to: -1.2, c: C.good, c2: C.bad, up: true, h: 26, ok: true },
+    { word: 'bad', from: -2, to: 1.2, c: C.bad, c2: C.good, up: false, h: 26, ok: true },
+  ]);
+
+  // With ReLU: each sentence snaps into the positive quadrant.
+  const R = { good: relu(S.good), bad: relu(S.bad), notGood: relu(S.notGood), notBad: relu(S.notBad) };
+  const quadrant = { pts: [[0, 0], [10, 0], [10, 10], [0, 10]], fill: '#ffd84d', op: 0.07 };
+  Tut.plot('p-relu', { x: [-4, 2], y: [-1.3, 3], width: 480, alt: 'ReLU moves each sentence onto the positive quadrant: "good" to (1.5, 0), "bad" to (0, 0.3), "not good" to (0, 0.15), "not bad" to (0, 1.65).',
+    polys: [quadrant, { pts: [S.notBad, S.bad, S.good, S.notGood], stroke: C.grey, w: 1, op: 0.35 }],
+    segs: Object.keys(S).map(k => ({ a: S[k], b: R[k], c: { good: C.good, bad: C.bad, notGood: C.ng, notBad: C.nb }[k] })),
+    dots: [
+      ...Object.keys(S).map(k => ({ at: S[k], c: { good: C.good, bad: C.bad, notGood: C.ng, notBad: C.nb }[k], hollow: true, dash: '2 2', r: 6, op: 0.7 })),
+      { at: R.notBad, c: C.nb, r: 6, op: 1, label: '"not bad"', lp: [0, -12], anchor: 'middle', size: 12 },
+      { at: R.bad, c: C.bad, r: 6, op: 1, label: '"bad"', lp: [-10, -2], anchor: 'end', size: 12 },
+      { at: R.notGood, c: C.ng, r: 6, op: 1, label: '"not good"', lp: [10, 8], anchor: 'start', size: 12 },
+      { at: R.good, c: C.good, r: 6, op: 1, label: '"good"', lp: [0, -12], anchor: 'middle', size: 12 },
+    ] });
+
+  // The separating line h[0] + h[1] = 1.
+  Tut.plot('p-sep', { x: [-2, 2], y: [-1.3, 2.3], width: 480, alt: 'The line h[0] + h[1] = 1 separates "good" and "not bad" (positive) from "bad" and "not good" (negative).',
+    polys: [quadrant],
+    segs: [{ a: [-3, 4], b: [4, -3], c: C.white, w: 2.5, dash: '10 8', op: 0.9 }],
+    dots: [
+      { at: R.notBad, c: C.nb, r: 7, op: 1, label: '"not bad"', lp: [0, -14], anchor: 'middle', size: 15 },
+      { at: R.bad, c: C.bad, r: 7, op: 1, label: '"bad"', lp: [-12, 2], anchor: 'end', size: 15 },
+      { at: R.notGood, c: C.ng, r: 7, op: 1, label: '"not good"', lp: [12, 10], anchor: 'start', size: 15 },
+      { at: R.good, c: C.good, r: 7, op: 1, label: '"good"', lp: [0, -14], anchor: 'middle', size: 15 },
+    ],
+    texts: [{ at: [1.2, 1.4], t: '→ positive', c: C.good, size: 18 }, { at: [-1.2, -0.8], t: '→ negative', c: C.bad, size: 18 }] });
+});
+</script>
+</body>
+</html>
