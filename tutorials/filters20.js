@@ -91,6 +91,14 @@
 .fa .chipf.x { background: var(--x); }
 .fa .chipf.w { background: var(--c); }
 .fa .flyer.resbox { min-width: 0; padding: 0; }
+.fa .calc-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.6em 2.4em; }
+.fa .proj { display: grid; justify-items: center; gap: .5em; width: min(250px, 100%); font-family: var(--fa-text); }
+.fa .proj svg { display: block; width: 100%; height: auto; border-radius: 8px; background: #0d1117; }
+.fa .proj .el { transition: opacity .35s; }
+.fa .proj .el.off { opacity: 0; }
+.fa .proj-read { font-size: 13px; color: var(--fa-muted); text-align: center; line-height: 1.4; min-height: 2.8em; }
+.fa .proj-read b { font-family: var(--fa-math); font-size: 1.35em; color: var(--fa-ink); font-variant-numeric: tabular-nums; }
+.fa .proj-note { font-size: 11.5px; color: var(--fa-muted); text-align: center; line-height: 1.4; max-width: 24em; }
 @media (prefers-reduced-motion: reduce) {
   .fa .cell, .fa .band, .fa .work, .fa .work .t, .fa { transition: none; }
   .fa .out .cell.land { animation: none; }
@@ -160,6 +168,7 @@
     const stage = f => `
       <div class="stepline"><span class="tag">Filter ${f.k}</span></div>
       <div class="calc">
+        <div class="calc-top">
         <div class="term">
           <div class="br col">${X.map((x, j) => `
             <div class="r">
@@ -170,6 +179,12 @@
           </div>
           <div class="cap"><b>Input × filter ${f.k}</b>one pair per row</div>
         </div>
+        <div class="proj">
+          <svg viewBox="0 0 250 230" role="img" aria-label="The input and filter ${f.k} drawn as arrows in the plane they span, with the input's shadow on the filter"></svg>
+          <div class="proj-read" aria-live="off"></div>
+          <div class="proj-note">Both vectors have 10 dimensions, so they're drawn in the 2D plane they span. That keeps their lengths and the angle between them, so the dot product shown here is exact.</div>
+        </div>
+        </div>
         <div class="sumrow">
           ${f.p.map((p, j) => `${j ? `<span class="op2 t" data-plus="${j}">+</span>` : ''}<span class="pv"><span>${d2(p)}</span></span>`).join('')}
           <span class="op2 t" data-s="plus">+</span>
@@ -178,6 +193,84 @@
           <span class="resbox t" data-s="res">${d2(f.out)}</span>
         </div>
       </div>`;
+
+    // The dot product as geometry. x and the filter w are 10-D, so we draw them in the plane they span:
+    // e1 along w, e2 along the part of x perpendicular to w. Lengths and the angle between x and w are exact there.
+    // While the sum is built, the input arrow is x with only its first k entries filled in, shown by its projection
+    // onto that plane. Because w lies in the plane, that projection's dot product with w is exactly the running sum.
+    function projector(f, host) {
+      const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+      const w = f.w, nw = Math.sqrt(dot(w, w)), e1 = w.map(v => v / nw);
+      const a = dot(X, e1), perp = X.map((v, i) => v - a * e1[i]), np = Math.sqrt(dot(perp, perp)) || 1, e2 = perp.map(v => v / np);
+      const part = k => { const xk = X.map((v, i) => i < k ? v : 0); return [dot(xk, e1), dot(xk, e2)]; };
+      // turn the plane so the filter points up and to the right rather than along an axis
+      const rot = 28 * Math.PI / 180, R = ([u, v]) => [u * Math.cos(rot) - v * Math.sin(rot), u * Math.sin(rot) + v * Math.cos(rot)];
+      const all = [[0, 0], [nw, 0], ...Array.from({ length: N + 1 }, (_, k) => part(k))].map(R);
+      const W = 250, H = 230, pad = 30;
+      const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const s = Math.min((W - 2 * pad) / (x1 - x0 || 1), (H - 2 * pad - 10) / (y1 - y0 || 1));
+      const ox = (W - (x1 - x0) * s) / 2 - x0 * s, oy = (H - 10 + (y1 - y0) * s) / 2 + y0 * s;
+      const P = p => { const [u, v] = R(p); return [ox + u * s, oy - v * s]; };
+      const svg = host.querySelector('svg'), read = host.querySelector('.proj-read');
+      const xc = '#a6e3c0', wc = getComputedStyle(fig).getPropertyValue(`--${f.cls}`).trim() || '#a9ccff';
+      const head = (b, a, c) => {
+        const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, h = Math.min(10, L * 0.5);
+        return `${b[0]},${b[1]} ${b[0] - ux * h - uy * h * 0.45},${b[1] - uy * h + ux * h * 0.45} ${b[0] - ux * h + uy * h * 0.45},${b[1] - uy * h - ux * h * 0.45}`;
+      };
+      const O = P([0, 0]), Wt = P([nw, 0]), Xt = P(part(N));
+      // the filter's line, extended both ways, is where every shadow falls
+      const far = t => P([t, 0]);
+      svg.innerHTML = `
+        <line class="el wl off" x1="${far(-9)[0]}" y1="${far(-9)[1]}" x2="${far(9)[0]}" y2="${far(9)[1]}" stroke="${wc}" stroke-opacity=".25" stroke-dasharray="3 4"/>
+        <g class="el xg off"><line x1="${O[0]}" y1="${O[1]}" x2="${Xt[0]}" y2="${Xt[1]}" stroke="${xc}" stroke-opacity=".35" stroke-width="2" stroke-dasharray="4 4"/>
+          <text x="${Xt[0] + 6}" y="${Xt[1] - 6}" fill="${xc}" fill-opacity=".6" font-size="12" font-style="italic" font-family="var(--font-math)">x</text></g>
+        <g class="el wg off"><line x1="${O[0]}" y1="${O[1]}" x2="${Wt[0]}" y2="${Wt[1]}" stroke="${wc}" stroke-width="3"/>
+          <polygon points="${head(Wt, O)}" fill="${wc}"/>
+          <text x="${Wt[0] + 6}" y="${Wt[1] + 14}" fill="${wc}" font-size="12" font-style="italic" font-family="var(--font-math)">filter ${f.k}</text></g>
+        <line class="el sh off" stroke="${xc}" stroke-width="7" stroke-opacity=".55" stroke-linecap="round"/>
+        <line class="el dr off" stroke="#e6ebf2" stroke-opacity=".7" stroke-dasharray="3 3"/>
+        <g class="el xp off"><line stroke="${xc}" stroke-width="3"/><polygon fill="${xc}"/></g>
+        <circle cx="${O[0]}" cy="${O[1]}" r="3" fill="#e6ebf2"/>`;
+      const $ = sel => svg.querySelector(sel);
+      const on = (sel, v = true) => $(sel).classList.toggle('off', !v);
+      let cur = [0, 0];
+      // draw the input arrow at plane point q, its shadow on the filter's line, and the dashed drop between them
+      const draw = q => {
+        cur = q;
+        const T = P(q), S = P([q[0], 0]);
+        const xl = $('.xp line'); xl.setAttribute('x1', O[0]); xl.setAttribute('y1', O[1]); xl.setAttribute('x2', T[0]); xl.setAttribute('y2', T[1]);
+        $('.xp polygon').setAttribute('points', head(T, O));
+        const sh = $('.sh'); sh.setAttribute('x1', O[0]); sh.setAttribute('y1', O[1]); sh.setAttribute('x2', S[0]); sh.setAttribute('y2', S[1]);
+        const dr = $('.dr'); dr.setAttribute('x1', T[0]); dr.setAttribute('y1', T[1]); dr.setAttribute('x2', S[0]); dr.setAttribute('y2', S[1]);
+        const tiny = Math.hypot(T[0] - O[0], T[1] - O[1]) < 3;
+        on('.xp', !tiny); on('.sh', !tiny); on('.dr', !tiny);
+      };
+      const sumTo = k => f.p.slice(0, k).reduce((a, b) => a + b, 0);
+      return {
+        showX() { on('.xg'); read.innerHTML = `Input <i>x</i>: length ${(Math.sqrt(dot(X, X))).toFixed(2)}`; },
+        showW() {
+          on('.wl'); on('.wg');
+          const cos = a / Math.sqrt(dot(X, X));
+          read.innerHTML = `Filter ${f.k}: length ${nw.toFixed(2)}, at ${Math.round(Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI)}° to <i>x</i>`;
+        },
+        // grow the input to its first k entries; the shadow on the filter, times the filter's length, is the running sum
+        step(k, ms) {
+          const from = cur, to = part(k), t0 = performance.now(), D = still.matches ? 1 : ms;
+          read.innerHTML = `<i>x</i> · filter so far, after ${k} of ${N} entries: <b>${d2(sumTo(k))}</b>`;
+          return new Promise(res => {
+            const tick = now => {
+              const p = Math.min(1, (now - t0) / D), e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+              draw([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
+              if (p < 1) requestAnimationFrame(tick); else res();
+            };
+            requestAnimationFrame(tick);
+          });
+        },
+        done() { read.innerHTML = `<i>x</i> · filter ${f.k} = <b>${d2(f.sum)}</b><br>shadow of <i>x</i> on the filter × the filter's length`; },
+        score() { read.innerHTML = `score = <i>x</i> · filter + bias = ${d2(f.sum)} + (${d2(f.bias)}) = <b>${d2(f.out)}</b>`; },
+      };
+    }
 
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let run = 0, current = -1, finished = false;
@@ -237,6 +330,7 @@
       work.style.setProperty('--c', f.color);
       work.innerHTML = stage(f);
       const xSlots = [...work.querySelectorAll('.slot.x')], wSlots = [...work.querySelectorAll('.slot.w')];
+      const pj = projector(f, work.querySelector('.proj'));
 
       try {
         await wait(500);
@@ -248,6 +342,7 @@
         }));
         await wait(LOADED + 600);
         xVec.classList.remove('active');
+        pj.showX();
 
         // 2. The filter's 10 weights follow, so every row holds one input-times-weight pair.
         band.classList.add('active');
@@ -256,18 +351,23 @@
           ms: FLIGHT, delay: j * GAP, landed: () => { wSlots[j].classList.add('full'); show(`[data-mul="${j}"]`); },
         }));
         await wait(LOADED + 600);
+        pj.showW();
+        await wait(900);
 
-        // 3. One by one, each row is multiplied and its product joins a single long sum.
+        // 3. One by one, each row is multiplied and its product joins a single long sum,
+        // and the input arrow on the right gains that entry, so its shadow on the filter tracks the running sum.
         const rows = [...work.querySelectorAll('.r')], pvs = [...work.querySelectorAll('.pv:not(.pvb)')];
         for (let j = 0; j < N; j++) {
           if (j) rows[j - 1].classList.remove('hot');
           rows[j].classList.add('hot');
           show(`[data-plus="${j}"]`);
           fly(chip('p', d2(f.p[j])), rows[j], pvs[j], { ms: 600, landed: () => pvs[j].classList.add('full') });
-          await wait(480);
+          pj.step(j + 1, 420);
+          await wait(620);
         }
         await wait(300);
         rows[N - 1].classList.remove('hot');
+        pj.done();
         await wait(400);
 
         // 4. The bias comes down from the bias vector and joins the end of the sum.
@@ -277,6 +377,7 @@
         fly(chip('b', d2(f.bias)), bCell, bv, { ms: 800, landed: () => bv.classList.add('full') });
         await wait(1300);
         show('[data-s="res"]');
+        pj.score();
         await wait(1100);
 
         // 5. The finished score goes up into its slot in the output vector.

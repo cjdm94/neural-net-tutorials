@@ -107,7 +107,7 @@
   <p>Real layers also add a <strong>bias</strong> to each score: one learned number per filter. It shifts how easily that neuron fires, whatever the input. Our toy code leaves it out, which is why we ignored it earlier.</p>
   <figure class="wide" style="max-width:1040px">
     <div class="fa" data-filters20></div>
-    <figcaption>Each score is <span class="mi">x</span> dotted with one row of <span class="codechip">W_xh</span>, plus that row's bias: the same calculation as Filter (row) 1 · <span class="mi">x</span> = 2 above, with more terms.</figcaption>
+    <figcaption>Each score is <span class="mi">x</span> dotted with one row of <span class="codechip">W_xh</span>, plus that row's bias: the same calculation as Filter (row) 1 · <span class="mi">x</span> = 2 above, with more terms. While a score is worked out, the panel beside it draws the input and the filter as arrows, as in "Back to geometry". They have 10 dimensions, so they're projected into the 2D plane they span, which keeps their lengths and the angle between them. As each term is added, the input arrow gains that entry, and its shadow on the filter grows with the running sum.</figcaption>
   </figure>
 
   <p>In linear algebra terms, the matrix has transformed space so that our input vector <span class="mi">x</span> lands somewhere new. In neural network terms, we have measured how strongly <span class="mi">x</span> matches each of the two filters (the rows of the matrix) and collected those responses into a new vector. In biology terms, each neuron's synaptic strengths define what it is tuned to. It weights its incoming signals by those strengths and adds them up, so the better the input matches its preferred pattern, the bigger the total and the more likely it is to fire.</p>
