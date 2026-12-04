@@ -1425,11 +1425,13 @@ async function wUpdate(alive) {
 const nodePop = $('#nodePop');
 const hidePop = () => { nodePop.hidden = true; };
 let popId = null;
+// replays are offered only once every gradient in the current phase's backward pass is set
+const passDone = () => (P2() ? G.order2.map(id => '2:' + id) : G.order1).every(id => done[id]);
 function openPop(id) {
   const n = G.N[id]; if (!n || n.kind === 'op') return;
   popId = id;
-  const can = n.needs && dn(id) && !(n.p1na && !P2());
-  const note = !n.needs ? 'no gradient needed' : n.p1na && !P2() ? 'highway cut in this phase' : !dn(id) ? 'gradient not set yet' : busy ? 'wait for the current animation' : '';
+  const can = passDone() && n.needs && dn(id) && !(n.p1na && !P2());
+  const note = !passDone() ? 'available once the backward pass has finished' : !n.needs ? 'no gradient needed' : n.p1na && !P2() ? 'highway cut in this phase' : !dn(id) ? 'gradient not set yet' : busy ? 'wait for the current animation' : '';
   $('#npLab').innerHTML = H(n.sym || n.label);
   $('#npGo').hidden = !can; $('#npGo').disabled = busy;
   $('#npNote').textContent = note; $('#npNote').hidden = !note;
@@ -1440,7 +1442,7 @@ function openPop(id) {
 $('#npGo').onclick = () => { hidePop(); replayNode(popId); };
 // Clear the node's gradient in the current phase and set it again with its animation (and its pathway banner, if it has one).
 async function replayNode(id) {
-  if (busy || !G.N[id]) return;
+  if (busy || !G.N[id] || !passDone()) return;
   stopPlay();
   const key = (P2() ? '2:' : '') + id;
   if (!done[key]) return;
