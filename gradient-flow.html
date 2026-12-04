@@ -1,11 +1,11 @@
-<title>Gradient Flow</title>
+<title>Vanishing Hidden-State Gradients</title>
 <meta charset="utf-8">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
 <style>
-/* Layout: same unrolled graph and whiteboard as BPTT by hand, but every node carries a value strip and a grad strip, and a button sets the next gradient for you, panning to that node and animating the gradient flowing in. Presets switch between an exploding and a vanishing network. Light-only. */
+/* Layout: an unrolled graph on a pannable whiteboard, where every node carries a value strip and a grad strip, and a button sets the next gradient for you, panning to that node and animating the gradient flowing in. Presets switch between an exploding and a vanishing network. Light-only. */
 :root {
   --bg: #f5f7fa;
   --panel: #ffffff;
@@ -203,7 +203,7 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 
 <div class="wrap">
   <header class="top">
-    <h1 class="brand">Gradient flow: <i>exploding &amp; vanishing</i></h1>
+    <h1 class="brand">Vanishing hidden-state gradients <i>(and exploding ones)</i></h1>
     <span class="hint">Drag or scroll to pan &#xb7; pinch or <kbd>&#x2318;</kbd>/<kbd>Ctrl</kbd> + scroll to zoom &#xb7; <kbd>N</kbd> set next gradient &#xb7; <kbd>Space</kbd> play &#xb7; <kbd>R</kbd> replay &#xb7; <kbd>P</kbd> pause &#xb7; <kbd>F</kbd> fit</span>
   </header>
 
@@ -301,7 +301,7 @@ const S = s => parts(s).map(p => p.k === 'sub' ? `<tspan baseline-shift="sub" fo
   : p.k === 'sup' ? `<tspan baseline-shift="super" font-size="72%">${esc(p.t)}</tspan>` : `<tspan>${esc(p.t)}</tspan>`).join('');
 const lg = m => Math.log10(Math.max(Math.abs(m), 1e-300));
 
-/* ---------- the graph (same structure as BPTT by hand) ---------- */
+/* ---------- the graph ---------- */
 function build(c) {
   const rng = mulberry32(c.seed * 9973 + 7);
   const T = c.T, wx = c.wx, wh = c.wh, wy = c.wy, tanh = c.act === 'tanh';
@@ -734,7 +734,7 @@ function renderGraph() {
   world.innerHTML = s + '<g id="fx"></g>';
 }
 
-/* ---------- pan & zoom (as in BPTT by hand) ---------- */
+/* ---------- pan & zoom ---------- */
 function applyView() {
   world.setAttribute('transform', `translate(${view.tx.toFixed(2)},${view.ty.toFixed(2)}) scale(${view.k.toFixed(4)})`);
   const g = 24 * view.k;

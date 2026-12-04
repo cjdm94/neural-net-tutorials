@@ -15,7 +15,7 @@ Fonts load from Google Fonts. Everything else is local.
 
 ## Interactive explorations
 
-The standalone pages at the root are interactive deep dives, linked from the landing page under their topic: `bptt-by-hand.html`, `gradient-flow.html` and `rnn-vanishing-gradients.html` (BPTT), and `lstm-gradient-flow.html`, `lstm-toy.html` and `lstm-vanishing-gradients.html` (LSTM).
+The standalone pages at the root are interactive deep dives, linked from the landing page under their topic: `gradient-flow.html` and `rnn-vanishing-gradients.html` (BPTT), and `lstm-gradient-flow.html` and `lstm-vanishing-gradients.html` (LSTM).
 
 ## Written tutorials
 
