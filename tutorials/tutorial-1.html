@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
 <link rel="stylesheet" href="tutorial.css">
 <script src="tutorial.js"></script>
+<script src="filters20.js"></script>
 </head>
 <body data-tutorial="1">
 <main class="page">
@@ -89,7 +90,7 @@
       <span class="op">=</span> <span class="t-r2">1</span>×<span class="t-x">1.5</span> + <span class="t-r2">1.5</span>×<span class="t-x">1</span> <span class="op">=</span> 3</span>
   </div>
 
-  <p>Now it's clearer why the code we started with is a model of a neural network. Each filter in the weight matrix is a neuron: it applies its weights (synaptic strengths) to each feature of the input and produces an activation. Ignore the ReLU and the bias for now.</p>
+  <p>Now it's clearer why the code we started with is a model of a neural network. Each filter in the weight matrix is a neuron: it applies its weights (synaptic strengths) to each feature of the input and produces an activation. Ignore the ReLU and the bias for now; we'll meet the bias further down.</p>
 
   <aside class="note left"><b>Tip:</b> the weight matrix is made of neurons, one per row. Each neuron has a weight for every feature of the input, so the row acts as a filter looking for particular features. We choose the number of neurons, so the matrix has shape (rows = number of neurons, columns = number of input features).</aside>
 
@@ -100,6 +101,14 @@
 
   <p>Together, the two neurons give us a new vector, (2, 3), exactly as in the linear algebra reading in step 1.</p>
   <figure><div id="p-result" class="plot-w-m" style="width:340px"></div><figcaption>Same answer both ways: the warped <span class="mi">x</span> lands on (2, 3).</figcaption></figure>
+
+  <h3>Scaling up: 20 filters at once</h3>
+  <p>Our toy network has 2 input features and 2 filters, so it's small enough to draw as arrows. A real layer works the same way, just bigger. Say the input has 10 features and the layer has 20 neurons. Then <span class="codechip">W_xh</span> has 20 rows (filters), each with 10 weights, one per input feature: the shape from the tip above. Each of the 20 scores is still one filter's dot product with the input.</p>
+  <p>Real layers also add a <strong>bias</strong> to each score: one learned number per filter. It shifts how easily that neuron fires, whatever the input. Our toy code leaves it out, which is why we ignored it earlier.</p>
+  <figure class="wide" style="max-width:1040px">
+    <div class="fa" data-filters20></div>
+    <figcaption>Each score is <span class="mi">x</span> dotted with one row of <span class="codechip">W_xh</span>, plus that row's bias: the same calculation as Filter (row) 1 · <span class="mi">x</span> = 2 above, with more terms.</figcaption>
+  </figure>
 
   <p>In linear algebra terms, the matrix has transformed space so that our input vector <span class="mi">x</span> lands somewhere new. In neural network terms, we have measured how strongly <span class="mi">x</span> matches each of the two filters (the rows of the matrix) and collected those responses into a new vector. In biology terms, each neuron's synaptic strengths define what it is tuned to. It weights its incoming signals by those strengths and adds them up, so the better the input matches its preferred pattern, the bigger the total and the more likely it is to fire.</p>
   <p class="center"><span class="codechip big">input_part = self.W_xh @ x</span></p>

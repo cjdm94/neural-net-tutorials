@@ -35,4 +35,4 @@ A third group walks through one LSTM step, gate by gate:
 4. `lstm-4.html`: the output gate, and the new STM
 5. `lstm-5.html`: worked examples, each traced token by token through one LTM slot
 
-All of these pages share `tutorials/tutorial.css` and `tutorials/tutorial.js` (the nav, the highlighted source, and a small SVG plotter for the vector diagrams). The LSTM pages also use `tutorials/lstm.js`, which draws the gate equations and computes every value from the pre-activations, so each step's output is exactly the next step's input.
+All of these pages share `tutorials/tutorial.css` and `tutorials/tutorial.js` (the nav, the highlighted source, and a small SVG plotter for the vector diagrams). Tutorial 1 also embeds `tutorials/filters20.js`, an animated version of the filter calculation with 10 inputs and 20 filters, ported from `applying-20-filters.html`. The LSTM pages also use `tutorials/lstm.js`, which draws the gate equations and computes every value from the pre-activations, so each step's output is exactly the next step's input.
