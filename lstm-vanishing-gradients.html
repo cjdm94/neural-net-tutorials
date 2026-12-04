@@ -195,6 +195,16 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 .edge.hw { stroke: var(--c-1); stroke-width: 2.4; }
 .edge.cut { stroke: var(--faint); stroke-dasharray: 7 5; }
 .row-bar.hw { fill: var(--c-2); }
+/* the banner naming the gradient pathway being animated */
+.pathway { position: absolute; left: 12px; bottom: 12px; max-width: min(760px, calc(100% - 230px)); background: rgba(255,255,255,0.97); border: 1px solid var(--rule); border-left: 5px solid var(--wh-1); border-radius: 10px; box-shadow: 0 8px 28px rgba(24,32,44,0.16); padding: 10px 14px 11px; opacity: 0; transform: translateY(8px); transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
+.pathway.on { opacity: 1; transform: none; }
+.pathway.hw { border-left-color: var(--c-1); }
+.pw-title { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--fg); }
+.pw-sub { margin-top: 3px; font-size: 13px; line-height: 1.45; color: #2a3340; }
+.pw-eq { margin-top: 6px; font-family: var(--font-math); font-size: 18px; color: var(--fg); }
+.pw-eq .sep { display: inline-block; width: 22px; }
+.pw-eq .c { color: var(--c-1); } .pw-eq .h { color: var(--h-1); } .pw-eq .w { color: var(--wh-1); }
+.pw-eq .hl { background: var(--c-3); border-radius: 4px; padding: 0 3px; }
 .hwdot { fill: var(--c-1); }
 .sub { margin: 0; color: var(--muted); font-size: 13px; width: 100%; }
 .route { fill: none; stroke: var(--wh-2); stroke-opacity: 0.38; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
@@ -255,6 +265,7 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
       </svg>
       <div class="float tl"><div class="skey" aria-hidden="true"><span><i style="background:var(--s-val);border-color:var(--line)"></i>value</span><span><i style="background:var(--s-grad);border-color:var(--line)"></i>grad</span><span class="fams"><i style="background:var(--wh-1)"></i><i style="background:var(--wh-2)"></i><i style="background:var(--wh-3)"></i>W<sub>hg</sub> <i style="background:var(--h-1)"></i><i style="background:var(--h-2)"></i><i style="background:var(--h-3)"></i>h <i style="background:var(--b-1)"></i><i style="background:var(--b-2)"></i><i style="background:var(--b-3)"></i>W<sub>hg</sub>&#xb7;h <i style="background:var(--c-1)"></i><i style="background:var(--c-2)"></i><i style="background:var(--c-3)"></i>c &#xb7; label, grad, value</span></div></div>
       <div class="float tr"><button type="button" class="btn" id="pauseAnim" title="Freeze the animation in place (P)">&#x275a;&#x275a; Pause</button><button type="button" class="btn" id="playAll" title="Set every remaining gradient in turn (Space)"></button><button type="button" class="btn" id="replayLast" title="Undo the last gradient and play it again (R)">&#x21ba; Replay</button><button type="button" class="btn" id="resetAll" title="Clear every gradient">Reset</button><button type="button" class="btn primary" id="goNext" title="Pan to the next node and set its gradient (N)"></button></div>
+      <div class="pathway" id="pathway" role="status" aria-live="polite"><div class="pw-title" id="pwTitle"></div><div class="pw-sub" id="pwSub"></div><div class="pw-eq" id="pwEq"></div></div>
       <div class="float br">
         <button type="button" class="btn" id="zOut" aria-label="Zoom out">&#x2212;</button>
         <span id="zoomPct">100%</span>
@@ -1023,12 +1034,13 @@ async function stepOne(id, alive) {
   // a gradient copied unchanged through a +: W_xg·x_t, W_hg·h_t, i·g, f·c
   const fa = feedsA(nd), pass = fa.length === 1 && fa[0].fs === '1';
   const calc = nd.kind === 'h' || nd.kind === 'c'; // worked in a box: grad = sum of (grad of what it feeds) x (local derivative)
-  if (wm) await routeFly(+wm[1], alive);
-  else if (hwIn) await highwayFly(+x.slice(1), alive);
+  if (wm) { showPathway(P2() ? 3 : 1, +wm[1]); await routeFly(+wm[1], alive); hidePathway(); }
+  else if (hwIn) { showPathway(2, +x.slice(1)); await highwayFly(+x.slice(1), alive); }
   else if (pass) await passFly(x);
   else await flowIn(x);
   if (!alive()) return;
   if (calc) { await animateHCalc(x, alive); if (!alive()) return; }
+  hidePathway();
   done[id] = true; flash = x;
   renderAll();
 }
@@ -1174,6 +1186,31 @@ async function routeFly(t, alive) {
   await runPath(pEl, [[res.x, res.y], op], v); if (!alive()) return;
   await runPath(pEl, [op, gradPt('wh' + t)], v, { trail });
 }
+/* ---------- the banner naming the pathway being animated ---------- */
+// k = 1: the h path into a W_hg copy (phase 1); 2: the highway hop c_{t+1} -> c_t; 3: the highway into a W_hg copy (phase 2)
+function showPathway(k, t) {
+  if (reduced) return;
+  const n = t + 1, sp = '<span class="sep"></span>';
+  const c = x => `<span class="c">${H(x)}</span>`, h = x => `<span class="h">${H(x)}</span>`, w = x => `<span class="w">${H(x)}</span>`;
+  const cEq = (hl) => `${c(`c_${n}`)} = ${hl ? `<span class="hl">${H(`f_${t}`)}·${c(`c_${t}`)}</span>` : `${H(`f_${t}`)}·${c(`c_${t}`)}`} + ${H(`i_${t}`)}·${H(`g_${t}`)}`;
+  const gEq = `${H(`g_${t}`)} = tanh(${H('W_xg')}·${H(`x_${t}`)} + ${w('W_hg')}·${h(`h_${t}`)})`;
+  const P = {
+    1: ['Gradient pathway 1: the hidden-state gradient flows back into the hidden-state matrix at the previous time step',
+      'Multiplicative: every step back multiplies it by W<sub>hg</sub>, i, o and two tanh slopes, so over many steps it decays exponentially toward zero.',
+      `${h(`h_${n}`)} = ${H(`o_${t}`)}·tanh(${c(`c_${n}`)})${sp}${cEq(false)}${sp}${gEq}`],
+    2: ['Gradient pathway 2: the cell-state gradient flows back into the cell-state gradient at the previous time step',
+      'Additive: the + copies the gradient through unchanged, and the only factor is the forget gate, so it survives while f ≈ 1.',
+      cEq(true)],
+    3: ['Gradient pathway 3: the cell-state gradient, an error signal preserved by the additive highway (pathway 2), flows back into the previous step’s hidden state',
+      'It tops up the gradient of the matrix W<sub>hg</sub>, counterbalancing the tiny gradient that arrives along the hidden state alone.',
+      `${cEq(false)}${sp}${gEq}`],
+  }[k];
+  $('#pwTitle').textContent = P[0]; $('#pwSub').innerHTML = P[1]; $('#pwEq').innerHTML = P[2];
+  $('#pathway').classList.toggle('hw', k !== 1);
+  $('#pathway').classList.add('on');
+}
+const hidePathway = () => $('#pathway').classList.remove('on');
+
 // The highway, one step back: c_{t+1}'s gradient leaves its grad strip, is copied unchanged through the + into f_t·c_t,
 // and arrives at the x f. c_t's box then multiplies it by f_t (f_t's value flies down from f_t) and adds the h-path term.
 async function highwayFly(t, alive) {
@@ -1388,7 +1425,7 @@ async function wUpdate(alive) {
 function startPlay() { if (!cur()) reset(); playing = true; updateButtons(); setNext(); }
 function stopPlay() { playing = false; updateButtons(); }
 let epoch = 0; // bumped by Reset so an animation in progress knows to stop
-function reset() { setPaused(false); stopPlay(); epoch++; busy = false; done = {}; sel = cur(); renderAll(); goTo(sel); }
+function reset() { hidePathway(); setPaused(false); stopPlay(); epoch++; busy = false; done = {}; sel = cur(); renderAll(); goTo(sel); }
 $('#goNext').onclick = () => { stopPlay(); setNext(); };
 $('#playAll').onclick = () => playing ? stopPlay() : startPlay();
 $('#resetAll').onclick = () => reset();
@@ -1488,7 +1525,7 @@ $('#segMode').addEventListener('click', e => { const b = e.target.closest('butto
 $('#reseed').onclick = () => setCfg({ seed: (cfg.seed || 1) + 1 });
 
 function rebuild() {
-  setPaused(false); epoch++; done = {}; busy = false; G = build(cfg); sel = cur(); save(); renderAll();
+  hidePathway(); setPaused(false); epoch++; done = {}; busy = false; G = build(cfg); sel = cur(); save(); renderAll();
   fit(false);
   if (view.k < 0.45) goTo(sel, 0.85);
 }
