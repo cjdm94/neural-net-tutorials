@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LSTM 2: The proposed LTM update</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+<script src="lstm.js"></script>
+</head>
+<body data-tutorial="lstm-2">
+<main class="page">
+  <header class="hero">
+    <svg class="gateicon" viewBox="0 0 56 40" aria-hidden="true"><g fill="none" stroke="#1b2230" stroke-width="2"><path d="M6 24h44v14H6z"/><path d="M14 24 26 6l14 8-6 10"/><path d="M22 30h12"/></g></svg>
+    <h1>2. Potential LTM update</h1>
+    <span class="codechip big">c_prop = tanh(W_in_p @ x + W_stm_p @ h_stm + b_p)</span>
+  </header>
+
+  <details class="src" data-source="lstm" data-lines="11,12"></details>
+
+  <section class="framing">
+    <h3>A useful framing for all our "potential update" matrices</h3>
+    <p>Given the current input and STM context, what signed feature value (from −1 to +1) should be proposed for slot <span class="mi">i</span> of the memory?</p>
+    <p>Take filter 1 of the input matrix, for example. If the input matches the filter well, the activation (the dot product score) will be high, and the tanh function will push it closer to 1, so feature 1 of the proposed update will point in the positive direction.</p>
+    <p>The proposed-update weights set the direction and the candidate value, in (−1, 1). The input gate, which comes next, sets the proportion of that candidate, in (0, 1), that is let into memory.</p>
+  </section>
+
+  <h2>Step A: Linear transformation of the current input (applying 20 filters)</h2>
+  <p>The weight matrix is a set of 20 filters, each applied to the full current input. The output (including the 20 learned bias terms) is a vector of 20 dot products: 20 scores for how well the input matches the filters. Essentially, the network learns, via backprop, weights that pick out features of the input that should be integrated into the LTM, given the input and the context. So say filter 1 of the matrix goes: "Ooh, I found the pattern I was looking for in the input. I propose we add this feature to the LTM; it'll be useful later!"</p>
+  <div id="eq-a"></div>
+
+  <h2>Step B: Linear transformation of the current STM context (applying 20 filters)</h2>
+  <p>The weight matrix is a set of 20 filters, each applied to the full current STM context. The output (including the 20 learned bias terms) is a vector of 20 dot products: 20 scores for how well the current STM matches the filters. Essentially, the network learns, via backprop, weights that pick out features of the STM that should be integrated into the LTM, taking the current input into account too. So say filter 1 of the matrix goes: "Ooh, I found the pattern I was looking for in the STM. I propose we add this feature to the LTM; it'll be useful later!"</p>
+  <div id="eq-b"></div>
+
+  <h2>Step C: Add the filtered input and the filtered STM, and pass the sum through tanh</h2>
+  <p>We sum the filtered input and the filtered STM context, then pass the sum through a tanh function. This gives an output vector of 20 features. Each feature is a weighted combination of the filtered input and STM, and is proposed to be added to the corresponding LTM slot (feature).</p>
+  <aside class="note">Why tanh and not sigmoid? The proposal needs a sign: it can push a memory feature up or down. Tanh outputs values in (−1, 1); sigmoid only gives (0, 1).</aside>
+  <p class="quote">Given this current input and STM, what should we propose to write into each feature of the LTM?</p>
+  <div id="eq-c"></div>
+  <p>Whether these proposals actually get written is decided by the input gate, in the next tutorial.</p>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { V } = Lstm;
+  Lstm.linear(document.getElementById('eq-a'), { src: 'in', gate: 'p', out: V.PRE.p.in });
+  Lstm.linear(document.getElementById('eq-b'), { src: 'stm', gate: 'p', out: V.PRE.p.stm });
+  Lstm.activate(document.getElementById('eq-c'), { gate: 'p', fn: 'tanh', cls: 'l-prop', cap: 'proposed update' });
+});
+</script>
+</body>
+</html>

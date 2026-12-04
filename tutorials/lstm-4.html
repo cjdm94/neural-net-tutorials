@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LSTM 4: The output gate and the new STM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+<script src="lstm.js"></script>
+</head>
+<body data-tutorial="lstm-4">
+<main class="page">
+  <header class="hero">
+    <svg class="gateicon" viewBox="0 0 56 40" aria-hidden="true"><g fill="none" stroke="#1b2230" stroke-width="2"><path d="M4 38V8M52 38V8M4 12q24-10 48 0"/><path d="M10 38V13M16 38V11M22 38V9M28 38V8.5M34 38V9M40 38V11M46 38V13M4 24h48"/></g></svg>
+    <h1>6. Output gate</h1>
+    <span class="codechip big">o = sigmoid(W_in_o @ x + W_stm_o @ h_stm + b_o)</span>
+  </header>
+
+  <details class="src" data-source="lstm" data-lines="20,21,23,24"></details>
+
+  <p class="lede">The LTM has now been updated. The last job of the step is to decide what goes into the new STM, the memory the network exposes and carries into the next step's gates.</p>
+
+  <h2>Step A: Linear transformation of the current input (applying 20 filters)</h2>
+  <p>The weight matrix is a set of 20 filters, each applied to the full current input. The output (including the 20 learned bias terms) is a vector of 20 dot products: 20 scores for how well the input matches the filters. For the output gate, we're learning to what extent each squashed feature of the new LTM should be integrated into the STM, based on the current input and STM. So say filter 1 of the matrix goes: "Ooh, I found the pattern I was looking for in the input. That means we should add feature 1 of the squashed new LTM to the STM; it'll be useful later!" That should nudge the first element of the sigmoid output closer to one.</p>
+  <div id="eq-a"></div>
+
+  <h2>Step B: Linear transformation of the current STM context (applying 20 filters)</h2>
+  <p>The weight matrix is a set of 20 filters, each applied to the full current STM. The output (including the 20 learned bias terms) is a vector of 20 dot products: 20 scores for how well the STM matches the filters. Again, we're learning to what extent each squashed feature of the new LTM should be integrated into the STM. So say filter 1 of the matrix goes: "Ooh, I found the pattern I was looking for in the STM. That means we should add feature 1 of the squashed new LTM to the new STM; it'll be useful later!" That should nudge the first element of the sigmoid output closer to one.</p>
+  <div id="eq-b"></div>
+
+  <h2>Step C: Add the filtered input and the filtered STM, and pass the sum through a sigmoid</h2>
+  <p>We sum the filtered input and the filtered STM, then pass the sum through a sigmoid function. For each feature of the squashed LTM, this gives a scaling factor that expresses: "How much of this feature of the squashed LTM should be integrated into the STM?"</p>
+  <div id="eq-c"></div>
+
+  <h2>7. Set the new STM as the gated, squashed new LTM</h2>
+  <h3>Step A: Pass the new LTM through tanh</h3>
+  <p>This squashes each feature of the new LTM into (−1, 1). The LTM itself can grow beyond that range over many steps; the STM stays bounded.</p>
+  <div id="eq-sq"></div>
+
+  <h3>Step B: Gate the squashed new LTM and set the STM</h3>
+  <p>Now we use our weighted combination of the current input and current STM to gate each feature of the squashed LTM. The learned weights determine to what extent each feature of the squashed new LTM is integrated into the STM at the corresponding (feature) slot.</p>
+  <p class="quote">So the output gate expresses: which features of our new LTM would be useful to put into our STM for the next steps?</p>
+  <div id="eq-h"></div>
+  <p>This new STM, together with the new LTM, is passed into the next step, where every gate reads it as context.</p>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { V, col, curve } = Lstm;
+  Lstm.linear(document.getElementById('eq-a'), { src: 'in', gate: 'o', out: V.PRE.o.in });
+  Lstm.linear(document.getElementById('eq-b'), { src: 'stm', gate: 'o', out: V.PRE.o.stm });
+  Lstm.activate(document.getElementById('eq-c'), { gate: 'o', fn: 'sigmoid', cls: 'l-og', cap: 'output gate o' });
+
+  const lab = (html, cap) => `<span class="lab">${html}<span class="cap">${cap}</span></span>`;
+  document.getElementById('eq-sq').innerHTML = `<div class="eqscroll"><span class="eqn">
+    ${lab(col(V.cNew, { cls: 'l-new' }), 'new LTM')} <span class="op">→</span> ${lab(curve('tanh', V.cNew), 'tanh')}
+    <span class="op">=</span> ${lab(col(V.squashed, { cls: 'l-sq' }), 'squashed LTM')}</span></div>`;
+  Lstm.product(document.getElementById('eq-h'), [
+    { vals: V.squashed, cls: 'l-sq', cap: 'squashed LTM' },
+    { vals: V.o, cls: 'l-og', cap: 'output gate o' },
+    { vals: V.h, cap: 'new STM h' },
+  ]);
+});
+</script>
+</body>
+</html>

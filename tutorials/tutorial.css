@@ -186,3 +186,55 @@ mark.box { background: transparent; border: 1px solid #9aa6b8; color: var(--mute
 mark.hh { background: #d8f0cc; }
 mark.good { background: #ffd3ec; } mark.bad { background: #cdeef6; }
 .strike { text-decoration: line-through; text-decoration-color: #e0533f; text-decoration-thickness: 2px; opacity: 0.75; }
+
+/* tab bar groups and code comments */
+.tabs .grp { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; color: var(--muted); padding: 5px 2px 0 8px; }
+.tabs .grp:first-child { padding-left: 0; }
+.cm { color: #66758c; font-style: italic; }
+
+/* LSTM pages: one tint per kind of vector, matching the boards */
+:root {
+  --t-pk: #f6c9e6;     /* filter row 20 */
+  --l-in: #d8f0cc;     /* inputs x and h_stm */
+  --l-fg: #f3b3a3;     /* LTM after the forget gate */
+  --l-prop: #f9cfa8;   /* proposed update */
+  --l-ig: #fce6a4;     /* input gate */
+  --l-up: #b9e8e2;     /* gated proposal */
+  --l-new: #d9c3b0;    /* new LTM */
+  --l-sq: #f6d7ef;     /* squashed LTM */
+  --l-og: #dfe2e7;     /* output gate */
+}
+.t-pk { background: var(--t-pk); } .t-in { background: var(--l-in); }
+.mx.fill { border-radius: 3px; }
+.mx.l-fg { background: var(--l-fg); } .mx.l-prop { background: var(--l-prop); } .mx.l-ig { background: var(--l-ig); }
+.mx.l-up { background: var(--l-up); } .mx.l-new { background: var(--l-new); } .mx.l-sq { background: var(--l-sq); }
+.mx.l-og { background: var(--l-og); } .mx.l-in { background: var(--l-in); }
+.mx.c4 { grid-template-columns: repeat(4, auto); }
+.mx .dots { background: transparent; color: var(--muted); }
+.sym { font-family: var(--font-math); font-style: italic; font-size: 15px; white-space: nowrap; }
+.sym .ss { display: inline-flex; flex-direction: column; vertical-align: middle; font-size: 0.62em; line-height: 1.05; margin-left: 1px; font-style: normal; }
+.bv { font-family: var(--font-math); font-weight: 600; font-size: 19px; }
+.bv sub { font-weight: 400; font-size: 0.62em; }
+.steps { display: grid; gap: 6px; }
+.eqscroll { overflow-x: auto; margin: 18px 0 26px; padding-bottom: 4px; }
+.eqscroll .eqn { flex-wrap: nowrap; justify-content: flex-start; margin: 0 auto; width: max-content; }
+.curve { width: 210px; height: auto; display: block; border-radius: 4px; background: var(--stage); }
+.framing { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 18px 4px; margin: 22px 0; }
+.framing h3 { margin: 0 0 8px; font-size: 15px; }
+.framing p { font-size: 15px; }
+.quote { border-left: 3px solid #e0b24a; padding: 2px 0 2px 14px; font-style: italic; color: var(--body); }
+.gateicon { display: block; margin: 0 auto 6px; width: 56px; height: 40px; }
+
+/* worked-example traces */
+table.ex { border-collapse: collapse; width: 100%; font-size: 14px; margin: 14px 0; }
+table.ex th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: bottom; }
+table.ex td { padding: 8px; border-bottom: 1px solid var(--rule); vertical-align: top; color: var(--body); }
+table.ex td:first-child { font-weight: 600; color: var(--fg); white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+.trace { display: block; min-width: 640px; width: 100%; height: auto; border-radius: 6px; background: var(--stage); }
+.takeaway { background: #f3f6fa; border-radius: 8px; padding: 10px 14px; font-size: 14.5px; }
+.lab { display: inline-grid; justify-items: center; gap: 4px; }
+.lab > .cap { font-family: var(--font-ui); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.lab > .cap .bv { font-size: 14px; }
+[id^="tr-"] { margin: 18px 0 22px; }
+.codechip.big { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }

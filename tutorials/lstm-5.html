@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LSTM 5: Worked examples</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+<script src="lstm.js"></script>
+</head>
+<body data-tutorial="lstm-5">
+<main class="page">
+  <header class="hero">
+    <h1>Worked examples</h1>
+    <span class="codechip big">c_ltm = f * c_ltm + i * c_prop</span>
+  </header>
+
+  <p class="lede">Two sentences, followed through one slot of the LTM. In each, watch the three numbers that decide what happens to that slot: the proposed value <span class="mi">c̃</span> (from the potential-update filters), the input gate <span class="mi">i</span> and the forget gate <span class="mi">f</span>.</p>
+  <p>The traces under each table turn the table's words ("high", "low", "moderate") into illustrative numbers and run the update <span class="mi">c</span> ← <span class="mi">f</span>·<span class="mi">c</span> + <span class="mi">i</span>·<span class="mi">c̃</span> one token at a time, starting from an empty slot.</p>
+
+  <h2>Example 1: remembering a plural subject</h2>
+  <div class="tablewrap"><table class="ex">
+    <thead><tr><th>Token (<span class="mi">x<sub>t</sub></span>)</th><th>Proposed <span class="mi">c̃<sub>t</sub></span> (slot 1: plurality)</th><th>Input gate <span class="mi">i<sub>t</sub></span> (slot 1)</th><th>Forget gate <span class="mi">f<sub>t</sub></span> (slot 1)</th><th>What happens to the LTM and STM</th></tr></thead>
+    <tbody>
+      <tr><td>The</td><td>≈ 0 (neutral)</td><td>Low</td><td>High (≈ 1)</td><td>Nothing decisive yet; keep the existing state.</td></tr>
+      <tr><td>keys</td><td>≈ +0.9 (strong plural)</td><td><b>High (≈ 0.9)</b></td><td>High (≈ 1)</td><td><b>Input gate opens:</b> writes a strong, +1-like plural signal into LTM slot 1.</td></tr>
+      <tr><td>that were sitting</td><td>≈ −0.2</td><td>Low</td><td>High (≈ 1)</td><td>The relative clause doesn't overwrite the subject's plurality.</td></tr>
+      <tr><td>on the wooden table</td><td>≈ −0.8 (singular "table")</td><td>Very low (≈ 0.1)</td><td>High (≈ 1)</td><td><b>Crucial moment:</b> "table" <em>proposes</em> singular (−0.8), but <b>the input gate blocks it</b>, so "table" doesn't corrupt the subject's number.</td></tr>
+      <tr><td>are</td><td>≈ +0.7</td><td>Moderate</td><td>High (≈ 1)</td><td>The <b>output gate</b> exposes the plural LTM slot to the STM right where verb agreement is needed.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="takeaway"><b>Takeaway:</b> notice how "table" can <em>propose</em> a singular value in <span class="mi">c̃<sub>t</sub></span>, while the <b>input gate</b> keeps that proposal out of the LTM, so "keys" stays remembered across the intervening words.</p>
+  <div id="tr-1" data-alt="Trace of LTM slot 1 for 'The keys that were sitting on the wooden table are'. The slot rises to 0.81 at 'keys' and stays high because the input gate blocks 'table'. Had the gate opened at 'table', the slot would have dropped to 0.05."></div>
+  <p>With the gate nearly shut at "table", its −0.8 proposal only moves the slot by 0.1 × −0.8 = −0.08. The dashed line shows the same sentence with the input gate opened to 0.9 at "table": the plural signal is almost wiped out (0.05) just before "are" needs it.</p>
+
+  <h2>Example 2: a contrast with "but"</h2>
+  <div class="tablewrap"><table class="ex">
+    <thead><tr><th>Token (<span class="mi">x<sub>t</sub></span>)</th><th>Proposed <span class="mi">c̃<sub>t</sub></span> (slot 1: sentiment)</th><th>Input gate <span class="mi">i<sub>t</sub></span> (slot 1)</th><th>Forget gate <span class="mi">f<sub>t</sub></span> (slot 1)</th><th>What happens to the LTM and STM</th></tr></thead>
+    <tbody>
+      <tr><td>stunning</td><td>≈ +0.95 (strong positive)</td><td><b>High (≈ 0.9)</b></td><td>High (≈ 1)</td><td>A strong positive proposal gets let into LTM slot 1.</td></tr>
+      <tr><td>but</td><td>≈ 0</td><td>Low</td><td><b>Drops (≈ 0.3–0.5)</b></td><td>The <b>forget gate</b> starts attenuating, or clearing, the earlier positive sentiment in anticipation of a contrast.</td></tr>
+      <tr><td>boring</td><td>≈ −0.9 (strong negative)</td><td><b>High (≈ 0.9)</b></td><td>Moderate</td><td>A strong negative proposal enters LTM slot 1, shifting the memory toward negative.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="takeaway"><b>Takeaway:</b> you can see the contrast between <b>forgetting</b> old context ("but" lowering <span class="mi">f<sub>t</sub></span>) and <b>proposing and letting in</b> new content ("boring" giving a negative <span class="mi">c̃<sub>t</sub></span> with a high <span class="mi">i<sub>t</sub></span>).</p>
+  <div id="tr-2" data-alt="Trace of LTM slot 1 for 'stunning but boring'. The slot rises to 0.85, the forget gate at 'but' cuts it to 0.34, and 'boring' takes it to −0.6. With the forget gate held at 1 it would end near 0.05."></div>
+  <p>"But" writes nothing new; it works purely through the forget gate, cutting the stored positive sentiment from about 0.85 to 0.34. So when "boring" arrives, its negative proposal dominates and the slot ends clearly negative. The dashed line holds the forget gate at 1 throughout: the old positive and the new negative roughly cancel, and the sentence ends up looking neutral.</p>
+
+  <aside class="note">The numbers in the traces are illustrative: Low = 0.2, Very low = 0.1, Moderate = 0.5 for the input gate and 0.6 for the forget gate, and "Drops (≈ 0.3–0.5)" = 0.4.</aside>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  Lstm.trace(document.getElementById('tr-1'), [
+    { t: 'The', cand: 0, i: 0.2, f: 1 },
+    { t: 'keys', cand: 0.9, i: 0.9, f: 1 },
+    { t: 'that were sitting', cand: -0.2, i: 0.2, f: 1 },
+    { t: 'on the wooden table', cand: -0.8, i: 0.1, f: 1 },
+    { t: 'are', cand: 0.7, i: 0.5, f: 1 },
+  ], { what: [null, null, null, { i: 0.9 }, null], whatLabel: 'if the input gate had opened (0.9) at "table"' });
+  Lstm.trace(document.getElementById('tr-2'), [
+    { t: 'stunning', cand: 0.95, i: 0.9, f: 1 },
+    { t: 'but', cand: 0, i: 0.2, f: 0.4 },
+    { t: 'boring', cand: -0.9, i: 0.9, f: 0.6 },
+  ], { what: [null, { f: 1 }, { f: 1 }], whatLabel: 'if the forget gate had stayed at 1' });
+});
+</script>
+</body>
+</html>

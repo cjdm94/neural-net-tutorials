@@ -22,4 +22,12 @@ Fonts load from Google Fonts. Everything else is inline.
 3. `tutorial-3.html`: `np.maximum(0, …)`, what the nonlinearity buys us
 4. `tutorial-4.html`: `y = self.W_hy @ self.h`, output filters as word directions in memory space
 
-They share `tutorials/tutorial.css` and `tutorials/tutorial.js` (the nav, the highlighted source, and a small SVG plotter for the vector diagrams).
+A second group walks through one LSTM step, gate by gate:
+
+1. `lstm-1.html`: the forget gate
+2. `lstm-2.html`: the proposed (candidate) LTM update
+3. `lstm-3.html`: the input gate, and the new LTM
+4. `lstm-4.html`: the output gate, and the new STM
+5. `lstm-5.html`: worked examples, each traced token by token through one LTM slot
+
+All of these pages share `tutorials/tutorial.css` and `tutorials/tutorial.js` (the nav, the highlighted source, and a small SVG plotter for the vector diagrams). The LSTM pages also use `tutorials/lstm.js`, which draws the gate equations and computes every value from the pre-activations, so each step's output is exactly the next step's input.

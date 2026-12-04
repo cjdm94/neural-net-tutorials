@@ -1,12 +1,19 @@
 // Shared helpers for the tutorial pages: the top bar and pager, the highlighted RNN source, and a small SVG plotter
 // for 2D vector diagrams in the dark 3Blue1Brown style used across the project.
 (() => {
+  // Pages in reading order. `id` matches each page's <body data-tutorial>; `group` sets the label in the tab bar.
   const TUTORIALS = [
-    { n: 1, file: 'tutorial-1.html', title: 'Matrices as filters', line: 'input_part = self.W_xh @ x' },
-    { n: 2, file: 'tutorial-2.html', title: 'Memory and recurrence', line: 'self.h = memory_part + input_part' },
-    { n: 3, file: 'tutorial-3.html', title: 'The nonlinearity', line: 'self.h = np.maximum(0, memory_part + input_part)' },
-    { n: 4, file: 'tutorial-4.html', title: 'The output', line: 'y = self.W_hy @ self.h' },
+    { id: '1', group: 'RNN', n: 1, file: 'tutorial-1.html', title: 'Matrices as filters' },
+    { id: '2', group: 'RNN', n: 2, file: 'tutorial-2.html', title: 'Memory and recurrence' },
+    { id: '3', group: 'RNN', n: 3, file: 'tutorial-3.html', title: 'The nonlinearity' },
+    { id: '4', group: 'RNN', n: 4, file: 'tutorial-4.html', title: 'The output' },
+    { id: 'lstm-1', group: 'LSTM', n: 1, file: 'lstm-1.html', title: 'Forget gate' },
+    { id: 'lstm-2', group: 'LSTM', n: 2, file: 'lstm-2.html', title: 'Proposed update' },
+    { id: 'lstm-3', group: 'LSTM', n: 3, file: 'lstm-3.html', title: 'Input gate and new LTM' },
+    { id: 'lstm-4', group: 'LSTM', n: 4, file: 'lstm-4.html', title: 'Output gate and new STM' },
+    { id: 'lstm-5', group: 'LSTM', n: 5, file: 'lstm-5.html', title: 'Worked examples' },
   ];
+  const label = t => `${t.group} ${t.n}: ${t.title}`;
 
   const SOURCE = `import numpy as np
 
@@ -41,14 +48,44 @@ for x in input:
     y = rnn.step(x)
     print("x =", x, " h =", rnn.h, " y =", y)`;
 
+  // The LSTM step written the same way. Sizes follow the boards: x has 10 features, the STM and LTM have 20.
+  const SOURCE_LSTM = `import numpy as np
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+class LSTM:
+    def step(self, x, h_stm, c_ltm):
+        # 1. forget gate: how much of each LTM feature to keep, in (0, 1)
+        f = sigmoid(self.W_in_f @ x + self.W_stm_f @ h_stm + self.b_f)
+
+        # 2. proposed LTM update: a signed candidate value per feature, in (-1, 1)
+        c_prop = np.tanh(self.W_in_p @ x + self.W_stm_p @ h_stm + self.b_p)
+
+        # 3. input gate: how much of each proposed feature to let in, in (0, 1)
+        i = sigmoid(self.W_in_i @ x + self.W_stm_i @ h_stm + self.b_i)
+
+        # 4-5. new LTM: the gated old LTM plus the gated proposal
+        c_ltm = f * c_ltm + i * c_prop
+
+        # 6. output gate: how much of each squashed LTM feature goes into the STM
+        o = sigmoid(self.W_in_o @ x + self.W_stm_o @ h_stm + self.b_o)
+
+        # 7. new STM: the gated, squashed new LTM
+        h_stm = o * np.tanh(c_ltm)
+
+        return h_stm, c_ltm`;
+  const SOURCES = { rnn: ['RNN', SOURCE], lstm: ['LSTM', SOURCE_LSTM] };
+
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   function highlight(line) {
     // Tokenise once so later rules never match inside markup an earlier rule produced.
-    const re = /("[^"]*")|\b(import|as|class|def|return|for|in)\b|\b(self)\b|(\d+\.?\d*)|(@)|([^"\w@]+|\w+)/g;
+    const re = /(#.*)|("[^"]*")|\b(import|as|class|def|return|for|in)\b|\b(self)\b|(\d+\.?\d*)|(@)|([^"#\w@]+|\w+)/g;
     let out = '', m;
     while ((m = re.exec(line))) {
-      const [t, str, kw, self, num, at] = m;
-      if (str) out += `<span class="s">${esc(str)}</span>`;
+      const [t, com, str, kw, self, num, at] = m;
+      if (com) out += `<span class="cm">${esc(com)}</span>`;
+      else if (str) out += `<span class="s">${esc(str)}</span>`;
       else if (kw) out += `<span class="k">${kw}</span>`;
       else if (self) out += `<span class="sf">self</span>`;
       else if (num) out += `<span class="n">${num}</span>`;
@@ -59,27 +96,31 @@ for x in input:
   }
 
   function chrome() {
-    const n = Number(document.body.dataset.tutorial);
+    const k = TUTORIALS.findIndex(t => t.id === document.body.dataset.tutorial);
+    const cur = TUTORIALS[k];
     const top = document.createElement('header');
     top.className = 'top';
+    const groups = [...new Set(TUTORIALS.map(t => t.group))];
     top.innerHTML = `<a class="brand" href="../index.html">Stepwise <i>tutorials</i></a>
-      <nav class="tabs" aria-label="Tutorials">${TUTORIALS.map(t =>
-        `<a href="${t.file}"${t.n === n ? ' aria-current="page"' : ''}>${t.n}. ${t.title}</a>`).join('')}</nav>`;
+      <nav class="tabs" aria-label="Tutorials">${groups.map(g => `<span class="grp">${g}</span>` +
+        TUTORIALS.filter(t => t.group === g).map(t =>
+          `<a href="${t.file}"${t === cur ? ' aria-current="page"' : ''} title="${label(t)}">${t.n}. ${t.title}</a>`).join('')).join('')}</nav>`;
     document.body.prepend(top);
 
-    const prev = TUTORIALS[n - 2], next = TUTORIALS[n];
+    const prev = TUTORIALS[k - 1], next = TUTORIALS[k + 1];
     const pager = document.createElement('nav');
     pager.className = 'pager';
     pager.setAttribute('aria-label', 'Previous and next tutorial');
-    pager.innerHTML = (prev ? `<a href="${prev.file}">← Tutorial ${prev.n}: ${prev.title}</a>` : '') +
-      (next ? `<a class="next" href="${next.file}">Tutorial ${next.n}: ${next.title} →</a>` : '');
+    pager.innerHTML = (prev ? `<a href="${prev.file}">← ${label(prev)}</a>` : '') +
+      (next ? `<a class="next" href="${next.file}">${label(next)} →</a>` : '');
     document.querySelector('.page').append(pager);
 
     document.querySelectorAll('details.src').forEach(d => {
+      const [name, src] = SOURCES[d.dataset.source || 'rnn'];
       const on = (d.dataset.lines || '').split(',').map(Number);
-      const lines = SOURCE.split('\n').map((l, i) =>
+      const lines = src.split('\n').map((l, i) =>
         `<span class="ln${on.includes(i + 1) ? ' on' : ''}"><span class="no">${i + 1}</span>${highlight(l) || ' '}</span>`);
-      d.innerHTML = `<summary>The full RNN code. This tutorial is about the highlighted line.</summary><pre><code>${lines.join('')}</code></pre>`;
+      d.innerHTML = `<summary>The full ${name} code. This tutorial is about the highlighted lines.</summary><pre><code>${lines.join('')}</code></pre>`;
     });
   }
 
