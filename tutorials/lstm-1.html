@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LSTM 1: The forget gate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+<script src="lstm.js"></script>
+</head>
+<body data-tutorial="lstm-1">
+<main class="page">
+  <header class="hero">
+    <svg class="gateicon" viewBox="0 0 56 40" aria-hidden="true"><g fill="none" stroke="#1b2230" stroke-width="2"><path d="M4 38V8M52 38V8M4 12q24-10 48 0"/><path d="M10 38V13M16 38V11M22 38V9M28 38V8.5M34 38V9M40 38V11M46 38V13M4 24h48"/></g></svg>
+    <h1>1. Forget gate</h1>
+    <span class="codechip big">f = sigmoid(W_in_f @ x + W_stm_f @ h_stm + b_f)</span>
+  </header>
+
+  <p class="lede">An LSTM carries two memories from step to step. The <strong>long-term memory</strong> (LTM, often called the cell state <span class="mi">c</span>) is a protected store of features. The <strong>short-term memory</strong> (STM, the hidden state <span class="mi">h</span>) is what the network exposes at each step. In these examples the input <span class="mi">x</span> has 10 features, and the STM and LTM have 20 features each.</p>
+  <p>Each step, several sets of learned filters read the current input and the current STM, and decide how the LTM should change. The first is the forget gate: <em>which features of the LTM are still worth keeping?</em></p>
+
+  <details class="src" data-source="lstm" data-lines="8,9,18"></details>
+
+  <section class="framing">
+    <h3>A useful framing for all our gate matrices</h3>
+    <p>Does the current input and context suggest that stored feature <span class="mi">i</span> of the current LTM (or of the proposed memory update) is still relevant?</p>
+    <p>Take the input matrix, for example. Each filter in the matrix learns to look for a pattern in the input that indicates the feature in the corresponding slot of the current LTM is still relevant. If the input matches the filter well, the activation (the dot product score) will be high, and the sigmoid function will push it closer to 1, so that feature of the current LTM will be largely retained.</p>
+    <p>The same goes for the STM matrix. Each filter learns to look for a pattern in the current STM that indicates the feature in the corresponding slot of the current LTM is still relevant. If the STM matches the filter, we get a high activation, which after the sigmoid gives a value closer to 1. Then that feature of the current LTM will be largely retained.</p>
+  </section>
+
+  <h2>Step A: Linear transformation of the current input (applying 20 filters)</h2>
+  <p>The weight matrix is a set of learned filters, each applied to the full input. This gives us an output vector of dot products, with each feature expressing how well the input matched the filter.</p>
+  <div id="eq-a"></div>
+  <aside class="note">The rows are coloured to match the scores they produce: filter 1 gives score 1, filter 2 gives score 2, and so on. We only show features 1, 2 and 20 of 20.</aside>
+
+  <h2>Step B: Linear transformation of the current STM context (applying 20 filters)</h2>
+  <p>The weight matrix is a set of 20 learned filters, each applied to the full STM. This gives us an output vector of 20 dot products, with each feature expressing how well the STM matched the filter.</p>
+  <div id="eq-b"></div>
+  <aside class="note">Each step here has its own bias vector, as in PyTorch. Other implementations use a single bias; the two simply add up to one.</aside>
+
+  <h2>Step C: Add the filtered input and the filtered STM, and pass the sum through a sigmoid</h2>
+  <p>We sum the filtered input and the filtered STM, then pass the sum through the sigmoid function. Each of the 20 values in the output vector says to what extent the corresponding feature of the LTM should be retained (and to what extent it should be forgotten). This is our feature-level gate.</p>
+  <div id="eq-c"></div>
+
+  <h2>Step D: Scale each feature of our LTM by these activations</h2>
+  <p>We then scale the current LTM by our activations, feature by feature. Here, for example, we're effectively saying: "retain around half of feature 1 of the current LTM, around half of feature 2, …, and around half of feature 20."</p>
+  <div id="eq-d"></div>
+
+  <p>Ultimately each learned filter in our matrices (and its bias term) determines the size of the sum that goes into the sigmoid, and so determines the output of the sigmoid: to what extent a particular feature of the current LTM is retained or forgotten. Since the sum is a weighted combination of the current input and the current STM context, the network learns: "given this input and this context, which parts of the current LTM will be useful later?"</p>
+  <p class="quote">Each matrix row acts as a learned detector for a pattern across the input or STM that signals whether to keep or wipe that specific LTM coordinate.</p>
+  <p>So filter (row) 1 of the input matrix goes: "Ooh, I found the pattern I was looking for in the input. That means we should keep feature 1 of the LTM; it'll be useful later!" And the first element of the sigmoid output will be closer to one.</p>
+
+  <h2>Why keeping matters: links across many words</h2>
+  <p>Take the sentence "the cat which my neighbor adopted last year sat". To get "sat" right, the network has to carry <em>the subject is a cat</em> in the LTM across seven intervening steps. At each step the forget gate multiplies that stored feature by <span class="mi">f</span>. If the memory matters, a well-trained forget gate stays close to 1, so the feature survives the trip.</p>
+  <p>The same product works in reverse during training. Along the LTM's direct path, the gradient from the loss at "sat" back to the LTM at "cat" is multiplied by each step's <span class="mi">f</span>, because <span class="mi">c<sub>t</sub></span> = <span class="mi">f<sub>t</sub></span>·<span class="mi">c</span><sub><span class="mi">t</span>−1</sub> + …. With <span class="mi">f</span> near 1, enough gradient reaches "cat" for the network to learn the link.</p>
+  <figure class="wide" style="max-width:980px">
+    <div class="graphwrap" id="carry" style="background:#0d1117;border-color:#0d1117"></div>
+    <div class="chips"><label for="fval">Forget gate <span class="mi">f</span> at each step:</label>
+      <input id="fval" type="range" min="0.3" max="1" step="0.01" value="0.95" style="accent-color:#83c167;width:180px">
+      <output id="fout" class="codechip">0.95</output></div>
+    <figcaption>Drag the slider: at <span class="mi">f</span> = 0.5 the product is 0.5⁷ ≈ 0.008, and the cat→sat link is effectively lost. Adapted from a visual by <a href="https://www.youtube.com/@visuallysimple" target="_blank" rel="noopener">Visually Simple</a> on YouTube.</figcaption>
+  </figure>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { V } = Lstm;
+  Lstm.linear(document.getElementById('eq-a'), { src: 'in', gate: 'f', out: V.PRE.f.in });
+  Lstm.linear(document.getElementById('eq-b'), { src: 'stm', gate: 'f', out: V.PRE.f.stm });
+  Lstm.activate(document.getElementById('eq-c'), { gate: 'f', fn: 'sigmoid', cap: 'forget gate f' });
+  Lstm.product(document.getElementById('eq-d'), [
+    { vals: V.C_OLD, cap: 'current LTM', d: 2 },
+    { vals: V.f, cap: 'forget gate f' },
+    { vals: V.kept, cls: 'l-fg', cap: 'retained LTM' },
+  ]);
+
+  // The cat → sat figure: memory carried forward along the top, gradient flowing back along the bottom.
+  const WORDS = ['the', 'cat', 'which', 'my', 'neighbor', 'adopted', 'last', 'year', 'sat'];
+  const FROM = 1, TO = 8, STEPS = TO - FROM;
+  const bw = 96, gap = 12, X0 = 14, W = X0 * 2 + WORDS.length * bw + (WORDS.length - 1) * gap, H = 330;
+  const cx = k => X0 + k * (bw + gap) + bw / 2;
+  function draw(f) {
+    const keep = f >= 0.8, prod = Math.pow(f, STEPS);
+    const green = '#83c167', amber = '#f2c94c', blue = '#58c4dd', red = '#fc6255';
+    const ok = prod >= 0.3, line = ok ? green : red;
+    const T = (x, y, s, a = {}) => `<text x="${x}" y="${y}" text-anchor="${a.anchor || 'middle'}" fill="${a.c || '#e6ebf2'}" font-size="${a.size || 15}" font-family="var(--font-ui)"${a.op ? ` opacity="${a.op}"` : ''}>${s}</text>`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Forget gate ${f.toFixed(2)} at each of ${STEPS} steps from cat to sat: ${f.toFixed(2)} to the ${STEPS} is ${prod.toFixed(2)}.">`;
+    s += `<rect x="${W / 2 - 230}" y="14" width="460" height="40" rx="8" fill="#0f1a2e" stroke="${keep ? green : red}" stroke-width="1.5"/>`;
+    s += T(W / 2, 40, keep ? 'memory matters → f close to 1 (keep)' : 'f well below 1 → the memory fades', { c: keep ? green : red, size: 17 });
+    s += T(W / 2, 88, 'carries: the subject is a cat', { c: amber, size: 15 });
+    // Carry line: its opacity follows how much of the memory is left at each step.
+    for (let k = FROM; k < TO; k++) {
+      const left = Math.pow(f, k - FROM), next = Math.pow(f, k - FROM + 1);
+      s += `<line x1="${cx(k)}" y1="140" x2="${cx(k + 1)}" y2="140" stroke="${amber}" stroke-width="6" opacity="${Math.max(0.12, (left + next) / 2)}"/>`;
+      s += T((cx(k) + cx(k + 1)) / 2, 124, f.toFixed(2), { c: green, size: 13 });
+    }
+    s += T(cx(TO) + 4, 165, `${Math.round(prod * 100)}% left`, { c: amber, size: 12, anchor: 'middle' });
+    WORDS.forEach((w, k) => {
+      const hot = k === FROM || k === TO;
+      s += `<rect x="${cx(k) - bw / 2}" y="190" width="${bw}" height="40" rx="8" fill="#0f1a2e" stroke="${hot ? amber : blue}" stroke-width="1.5"/>`;
+      s += T(cx(k), 216, w, { c: hot ? amber : blue, size: 16 });
+    });
+    // Gradient flowing back from "sat" to "cat".
+    s += `<defs><marker id="gh" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="${line}"/></marker></defs>`;
+    s += `<line x1="${cx(TO)}" y1="262" x2="${cx(FROM) + 8}" y2="262" stroke="${line}" stroke-width="4" marker-start="" marker-end="url(#gh)"/>`;
+    s += `<text x="${W / 2}" y="304" text-anchor="middle" fill="${line}" font-size="18" font-family="var(--font-ui)">${f.toFixed(2)}<tspan dy="-8" font-size="12">${STEPS}</tspan><tspan dy="8"> ≈ ${prod < 0.01 ? prod.toFixed(3) : prod.toFixed(2)}: ${ok ? 'the cat → sat link can be learned' : 'too little gradient reaches “cat”'}</tspan></text>`;
+    document.getElementById('carry').innerHTML = s + '</svg>';
+    document.getElementById('fout').textContent = f.toFixed(2);
+  }
+  const slider = document.getElementById('fval');
+  slider.addEventListener('input', () => draw(Number(slider.value)));
+  draw(0.95);
+});
+</script>
+</body>
+</html>

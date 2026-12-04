@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial 1: Matrices as filters</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+<script src="filters20.js"></script>
+</head>
+<body data-tutorial="1">
+<main class="page">
+  <header class="hero">
+    <h1>Tutorial 1</h1>
+    <span class="codechip big">input_part = self.W_xh @ x</span>
+  </header>
+
+  <div class="concept" aria-label="x and self.W_xh combine into input_part">
+    <div class="card x"><b>x</b>Our input vector. It has two features, and each feature is a number.<br><code>e.g. [1.5, 1]</code></div>
+    <div class="card"><b>self.W_xh</b>A weight matrix that transforms the input space so it can be added to the memory.<br><code>e.g. [[1, 0.5], [1, 1.5]]</code></div>
+    <svg viewBox="0 0 408 36" preserveAspectRatio="none" aria-hidden="true"><path d="M95 0 L204 34 M313 0 L204 34"/></svg>
+    <div class="out"><div class="card">input_part = self.W_xh @ x</div></div>
+  </div>
+
+  <details class="src" data-lines="18"></details>
+
+  <h2>(1) Linear algebra: the matrix as a geometry warper</h2>
+  <p class="center"><span class="codechip">input_part = self.W_xh @ x</span></p>
+  <p>What does this line do? First, forget the classic algorithm for matrix–vector multiplication:</p>
+  <div class="center">
+    <span class="eqn">
+      <span class="mx c2"><span class="mi">a</span><span class="mi">b</span><span class="mi">c</span><span class="mi">d</span></span>
+      <span class="mx c1"><span class="mi">x</span><span class="mi">y</span></span>
+      <span class="op">=</span>
+      <span class="mx c1"><span class="mi">ax + by</span><span class="mi">cx + dy</span></span>
+    </span>
+  </div>
+  <p>Instead, think of the matrix as a <strong>transformation that warps the coordinate space</strong>. The columns of the matrix say where the basis vectors <span class="mi" style="color:#4e9a3a">î</span> = (1, 0) and <span class="mi" style="color:#d9442f">ĵ</span> = (0, 1) land once the space has been warped.</p>
+
+  <div class="figrow">
+    <figure><div id="p-before" class="plot-w-s" style="width:240px"></div><figcaption>Before: x = (1.5, 1)</figcaption></figure>
+    <span class="arrowto" aria-hidden="true">→</span>
+    <figure>
+      <span class="mx c2"><span class="t-i">1.0</span><span class="t-j">0.5</span><span class="t-i">1.0</span><span class="t-j">1.5</span></span>
+      <figcaption><span class="codechip">self.W_xh</span></figcaption>
+    </figure>
+    <span class="arrowto" aria-hidden="true">→</span>
+    <figure><div id="p-after" class="plot-w-s" style="width:240px"></div><figcaption>After: î → (1, 1), ĵ → (0.5, 1.5)</figcaption></figure>
+  </div>
+
+  <p>To see where our input vector <span class="mi">x</span> lands after the transformation, we just scale the new basis vectors by the entries of <span class="mi">x</span> and add them up:</p>
+  <div class="eqbox center">
+    <span class="eqn">
+      <span class="mx c1"><span class="t-x">1.5</span></span>
+      <span class="mx c1"><span class="t-i">1.0</span><span class="t-i">1.0</span></span>
+      <span class="op">+</span>
+      <span class="mx c1"><span class="t-x">1</span></span>
+      <span class="mx c1"><span class="t-j">0.5</span><span class="t-j">1.5</span></span>
+      <span class="op">=</span>
+      <span class="mx c1"><span class="t-x">2</span><span class="t-x">3</span></span>
+    </span>
+  </div>
+  <p>This is mathematically the same as the classic matrix–vector algorithm above; it is just a different way of reading it.</p>
+
+  <h2>(2) Computer science: the matrix as a set of neural filters</h2>
+  <p>In neural networks it helps to see a weight matrix as <strong>a bunch of filters</strong>, each looking for a particular thing it likes in the input. Each row is one filter:</p>
+  <div class="center"><span class="mx c2"><span class="t-r1">1.0</span><span class="t-r1">0.5</span><span class="t-r2">1.0</span><span class="t-r2">1.5</span></span></div>
+
+  <aside class="note"><b>Extra note:</b> there's a duality between the dot product and projection. The dot product of a filter with <span class="mi">x</span> equals the length of <span class="mi">x</span>'s projection onto the filter's direction, times the filter's length: <span class="mi">w · x = |w| |x| cos θ</span>.</aside>
+
+  <p>This is a simple model of how biological neurons work. Neurons in the early levels of the visual cortex, for example, are tuned to different features, such as an edge at a particular orientation. When that feature appears in a neuron's receptive field, the neuron gets excited and fires.</p>
+  <p>So we ask the same question here: how much does our input vector <span class="mi">x</span> activate each filter in the weight matrix? Computing that for every filter is exactly the matrix transform from step 1. But how do we compute how much an input activates one filter?</p>
+
+  <h3>Back to geometry</h3>
+  <p>A geometric picture helps. Think of the filters, the two rows of the matrix, as vectors: <mark class="r1">the blue vector below is the first row</mark>, and <mark class="r2">the purple one is the second</mark>. Asking how much <span class="mi">x</span> activates a filter is, geometrically, asking how much <span class="mi">x</span> points in the direction of that filter. Are they a good match? If they are orthogonal, for example, the answer is zero.</p>
+  <figure><div id="p-rows" class="plot-w-m" style="width:340px"></div></figure>
+
+  <p>To compute it, we take the dot product of the filter and the input vector <span class="mi">x</span>:</p>
+  <div class="eqbox center">
+    <span class="eqn"><span class="tag">Filter (row) 1 · x =</span>
+      <span class="mx c2"><span class="t-r1">1</span><span class="t-r1">0.5</span></span>
+      <span class="mx c1"><span class="t-x">1.5</span><span class="t-x">1</span></span>
+      <span class="op">=</span> <span class="t-r1">1</span>×<span class="t-x">1.5</span> + <span class="t-r1">0.5</span>×<span class="t-x">1</span> <span class="op">=</span> 2</span>
+    <span class="eqn"><span class="tag">Filter (row) 2 · x =</span>
+      <span class="mx c2"><span class="t-r2">1</span><span class="t-r2">1.5</span></span>
+      <span class="mx c1"><span class="t-x">1.5</span><span class="t-x">1</span></span>
+      <span class="op">=</span> <span class="t-r2">1</span>×<span class="t-x">1.5</span> + <span class="t-r2">1.5</span>×<span class="t-x">1</span> <span class="op">=</span> 3</span>
+  </div>
+
+  <p>Now it's clearer why the code we started with is a model of a neural network. Each filter in the weight matrix is a neuron: it applies its weights (synaptic strengths) to each feature of the input and produces an activation. Ignore the ReLU and the bias for now; we'll meet the bias further down.</p>
+
+  <aside class="note left"><b>Tip:</b> the weight matrix is made of neurons, one per row. Each neuron has a weight for every feature of the input, so the row acts as a filter looking for particular features. We choose the number of neurons, so the matrix has shape (rows = number of neurons, columns = number of input features).</aside>
+
+  <div class="figrow">
+    <figure><div id="n1"></div><figcaption>Neuron 1: 1 × 1.5 + 0.5 × 1 = 2</figcaption></figure>
+    <figure><div id="n2"></div><figcaption>Neuron 2: 1 × 1.5 + 1.5 × 1 = 3</figcaption></figure>
+  </div>
+
+  <p>Together, the two neurons give us a new vector, (2, 3), exactly as in the linear algebra reading in step 1.</p>
+  <figure><div id="p-result" class="plot-w-m" style="width:340px"></div><figcaption>Same answer both ways: the warped <span class="mi">x</span> lands on (2, 3).</figcaption></figure>
+
+  <h3>Scaling up: 20 filters at once</h3>
+  <p>Our toy network has 2 input features and 2 filters, so it's small enough to draw as arrows. A real layer works the same way, just bigger. Say the input has 10 features and the layer has 20 neurons. Then <span class="codechip">W_xh</span> has 20 rows (filters), each with 10 weights, one per input feature: the shape from the tip above. Each of the 20 scores is still one filter's dot product with the input.</p>
+  <p>Real layers also add a <strong>bias</strong> to each score: one learned number per filter. It shifts how easily that neuron fires, whatever the input. Our toy code leaves it out, which is why we ignored it earlier.</p>
+  <figure class="wide" style="max-width:1040px">
+    <div class="fa" data-filters20></div>
+    <figcaption>Each score is <span class="mi">x</span> dotted with one row of <span class="codechip">W_xh</span>, plus that row's bias: the same calculation as Filter (row) 1 · <span class="mi">x</span> = 2 above, with more terms.</figcaption>
+  </figure>
+
+  <p>In linear algebra terms, the matrix has transformed space so that our input vector <span class="mi">x</span> lands somewhere new. In neural network terms, we have measured how strongly <span class="mi">x</span> matches each of the two filters (the rows of the matrix) and collected those responses into a new vector. In biology terms, each neuron's synaptic strengths define what it is tuned to. It weights its incoming signals by those strengths and adds them up, so the better the input matches its preferred pattern, the bigger the total and the more likely it is to fire.</p>
+  <p class="center"><span class="codechip big">input_part = self.W_xh @ x</span></p>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const C = { x: '#ffd84d', i: '#83c167', j: '#fc6255', r1: '#58c4dd', r2: '#c59bff' };
+  const W = [[1, 0.5], [1, 1.5]];
+
+  Tut.plot('p-before', { x: [-1.5, 3.5], y: [-1.5, 3.5], width: 240, alt: 'The plane before the transform: î, ĵ and x = (1.5, 1).',
+    vecs: [
+      { to: [1, 0], c: C.i, label: 'î', lp: [4, 14] },
+      { to: [0, 1], c: C.j, label: 'ĵ', lp: [-6, -4] },
+      { to: [1.5, 1], c: C.x, label: 'x (1.5, 1)' },
+    ] });
+  Tut.plot('p-after', { x: [-1.5, 3.5], y: [-1.5, 3.5], width: 240, warp: W, alt: 'The warped plane: î lands on (1, 1), ĵ on (0.5, 1.5) and x on (2, 3).',
+    vecs: [
+      { to: [1, 1], c: C.i, label: 'î → (1, 1)', lp: [6, 12] },
+      { to: [0.5, 1.5], c: C.j, label: 'ĵ', lp: [-6, -4] },
+      { to: [2, 3], c: C.x, label: 'W·x (2, 3)', lp: [-8, -6] },
+    ] });
+  Tut.plot('p-rows', { x: [-1, 3], y: [-1, 2.5], width: 340, alt: 'The two filters (rows of W_xh) and the input x.',
+    vecs: [
+      { to: [1, 1.5], c: C.r2, label: 'W_xh row 2 (1, 1.5)', lp: [8, -4] },
+      { to: [1.5, 1], c: C.x, label: 'x (1.5, 1)' },
+      { to: [1, 0.5], c: C.r1, label: 'W_xh row 1 (1, 0.5)', lp: [8, 10] },
+    ] });
+  Tut.plot('p-result', { x: [-1, 3.5], y: [-1, 3.5], width: 340, warp: W, alt: 'x transformed to (2, 3); its coordinates are the two filter scores.',
+    segs: [{ a: [2, 0], b: [2, 3], c: C.r1 }, { a: [0, 3], b: [2, 3], c: C.r2 }],
+    vecs: [
+      { to: [1, 1], c: C.i, w: 2, op: 0.7 },
+      { to: [0.5, 1.5], c: C.j, w: 2, op: 0.7 },
+      { to: [2, 3], c: C.x, label: 'W·x = (2, 3)' },
+    ],
+    texts: [{ at: [2, -0.35], t: 'row 1 · x = 2', c: C.r1 }, { at: [0.9, 3.2], t: 'row 2 · x = 3', c: C.r2 }] });
+
+  // Neuron diagrams: two inputs, two weighted edges, a sum, a ReLU, an output.
+  function neuron(id, w, out, color) {
+    const svg = `<svg class="neuron plot" viewBox="0 0 300 170" role="img" aria-label="Inputs 1.5 and 1 weighted by ${w[0]} and ${w[1]} sum to ${out}, then pass through ReLU.">
+      <g font-family="var(--font-code)" font-size="11" fill="#e6ebf2">
+        <line x1="54" y1="42" x2="142" y2="85" stroke="${color}" stroke-width="2"/>
+        <line x1="54" y1="128" x2="142" y2="85" stroke="${color}" stroke-width="2"/>
+        <text x="96" y="52" fill="${color}">×${w[0]}</text>
+        <text x="96" y="128" fill="${color}">×${w[1]}</text>
+        <circle cx="40" cy="36" r="15" fill="none" stroke="#ffd84d" stroke-width="2"/><text x="40" y="40" text-anchor="middle">1.5</text>
+        <circle cx="40" cy="134" r="15" fill="none" stroke="#ffd84d" stroke-width="2"/><text x="40" y="138" text-anchor="middle">1</text>
+        <text x="8" y="16" fill="#8593a8" font-style="italic">x[0]</text><text x="8" y="164" fill="#8593a8" font-style="italic">x[1]</text>
+        <circle cx="156" cy="85" r="15" fill="none" stroke="${color}" stroke-width="2"/><text x="156" y="89" text-anchor="middle">Σ</text>
+        <line x1="171" y1="85" x2="198" y2="85" stroke="${color}" stroke-width="2"/>
+        <rect x="198" y="72" width="30" height="26" rx="3" fill="none" stroke="#8593a8"/>
+        <path d="M203 92 L213 92 L223 77" fill="none" stroke="#e6ebf2" stroke-width="1.5"/>
+        <text x="213" y="112" text-anchor="middle" fill="#8593a8" font-size="9">ReLU</text>
+        <line x1="228" y1="85" x2="254" y2="85" stroke="${color}" stroke-width="2"/>
+        <circle cx="270" cy="85" r="15" fill="none" stroke="${color}" stroke-width="2"/><text x="270" y="89" text-anchor="middle">${out}</text>
+      </g></svg>`;
+    document.getElementById(id).innerHTML = svg;
+  }
+  neuron('n1', [1, 0.5], 2, C.r1);
+  neuron('n2', [1, 1.5], 3, C.r2);
+});
+</script>
+</body>
+</html>

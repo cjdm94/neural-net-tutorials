@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial 4: The output</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+</head>
+<body data-tutorial="4">
+<main class="page">
+  <header class="hero">
+    <h1>Tutorial 4</h1>
+    <span class="codechip big">y = self.W_hy @ self.h</span>
+  </header>
+
+  <div class="concept" aria-label="self.W_hy and self.h combine into y">
+    <div class="card"><b>self.W_hy</b>The output weight matrix: one filter per possible output.</div>
+    <div class="card h"><b>self.h</b>Our hidden state: the memory of everything seen so far.</div>
+    <svg viewBox="0 0 408 36" preserveAspectRatio="none" aria-hidden="true"><path d="M95 0 L204 34 M313 0 L204 34"/></svg>
+    <div class="out"><div class="card">y = self.W_hy @ self.h</div></div>
+  </div>
+
+  <details class="src" data-lines="22"></details>
+
+  <h2>(4) Output</h2>
+  <aside class="note">If this were a text generation model with a vocabulary of 50,000 words, the weight matrix would have 50,000 rows. Row 42 might represent the score for the word "apple": it checks whether the current context in the hidden state matches features that tend to come before "apple".</aside>
+  <p>Here we have something similar to what we explained in Tutorial 1. There, we multiplied our <mark class="x">input vector</mark> by a learned weight matrix. The weight matrix is made up of <mark class="r1">rows of filters</mark>, each looking for particular kinds of features in the input. Each filter (a vector) is dotted with the input, which tells us how well the direction of the input matches the direction of the filter. The score for each filter goes into a <mark class="x">new vector</mark>. Overall, the weight matrix is a transformation that maps the input into the hidden (memory) space. That new vector is then combined with the existing memory of previous inputs.</p>
+  <p class="center"><span class="codechip big">input_part = self.W_xh @ x</span></p>
+  <figure><div id="p-t1" style="width:240px"></div></figure>
+
+  <aside class="note left">Note: dot products are mostly about direction, but the length of the vectors plays a part too.</aside>
+  <p>For the output stage we have another weight matrix that maps one thing to another. This time it maps the hidden state (memory) to the output space: a prediction.</p>
+  <p class="center"><span class="codechip big">y = self.W_hy @ self.h</span></p>
+  <p>Each possible output gets a row in the matrix. That row vector represents the direction in hidden-state (memory) space that signals "this output fits the current memory".</p>
+  <p>It's easier to see with a specific use case: language modelling. A language model tries to predict which word comes next given the words so far (forget about tokens for now). Imagine our dataset has six words.</p>
+  <figure><div class="vocab" aria-label="Vocabulary: barked, ran, mat, sofa, the, dog">
+    <div class="ttl">vocabulary</div>
+    <span class="w-barked">barked</span><span class="w-ran">ran</span><span class="w-mat">mat</span><span class="w-sofa">sofa</span><span class="w-the">the</span><span class="w-dog">dog</span>
+  </div></figure>
+
+  <aside class="note left">Remember that our toy network's hidden state (memory) has two dimensions, <span class="mi">h</span>[0] and <span class="mi">h</span>[1]. That gives us a 2D hidden space we can draw.</aside>
+  <p>Say the first two inputs to the network were the words "the" and "dog", leaving us with a <mark class="hm">hidden state (memory)</mark> that represents "the dog".</p>
+  <figure><div id="p-hdog" style="width:280px"></div></figure>
+
+  <p>What do we want the network to output? For each word in our dataset, we want the probability that it comes next in this sequence. So our weight matrix is again made up of rows of filters, one per possible word, each represented as a vector.</p>
+  <figure><div id="m-why"></div><figcaption>One row per word in the vocabulary.</figcaption></figure>
+
+  <p>But what do these filters represent? For each row, the network learns a direction in memory space that the <mark class="hm">memory</mark> tends to point along when that word comes next. It learns this from training examples where that word really did come next. Each dot below is where the memory pointed at one of those moments.</p>
+  <figure><div id="p-clouds" style="width:min(100%, 380px)"></div></figure>
+
+  <aside class="note left">Not an exact average: training also pushes each row away from the other words' clouds, because that helps with the task. So each row also leans toward whatever makes its own contexts distinct.</aside>
+  <p>From these training examples the network learns, as the filters in our weight matrix, a kind of "average" direction for each word. For instance: <mark class="w w-barked">"this is where the memory tends to point whenever 'barked' comes next"</mark>.</p>
+  <figure><div id="p-dirs" style="width:min(100%, 380px)"></div></figure>
+
+  <p>So dotting a row of the weight matrix with the current memory asks: "how strongly does the current memory point in the direction associated with this word?"</p>
+  <figure><div class="eqbox" id="m-scores"></div></figure>
+
+  <aside class="note left">Further reading: the network's output scores are turned into probabilities by the softmax function.<div id="b-soft-dog" style="margin-top:8px"></div></aside>
+  <p>A high score, meaning the two vectors point in similar directions, tells us the current sequence looks like the kind of sequence that usually comes before this word, so this word is probably the one that comes next.</p>
+  <div class="figrow">
+    <figure><div id="p-dog" style="width:min(100%, 380px)"></div></figure>
+    <div id="b-dog"></div>
+  </div>
+  <p>The direction of the <mark class="w w-barked">"barked"</mark> vector best matches the memory of the preceding sequence <mark class="hm">"the dog"</mark>, so <mark class="w w-barked">"barked"</mark> gets the highest score.</p>
+
+  <aside class="note">Note: in this example the output <span class="mi">y</span> has six dimensions, a score for each word. In the toy code from the earlier tutorials, the output happens to be one-dimensional.</aside>
+  <p>Now, what if we process a new sequence? Imagine the network has processed <mark class="hm">"the cat sat on the"</mark>, and this is our current <mark class="hm">hidden state (memory)</mark>. The memory now points in a different direction. But the vector for each word points the same way as before, because those vectors are weights from our matrix: learned during training and now frozen. This time the dot product of the <mark class="hm">memory</mark> with the <mark class="w w-mat">vector for "mat"</mark> scores highest.</p>
+  <aside class="note left">Note: explaining the output part of the network properly needs some explanation of how training works and produces the weights, but that's for another tutorial.</aside>
+  <div class="figrow">
+    <figure><div id="p-cat" style="width:min(100%, 380px)"></div></figure>
+    <div id="b-cat"></div>
+  </div>
+  <p>That's because the network has learned <mark class="w w-mat">weights that represent what the memory tends to look like when "mat" is the next word in a sequence</mark>.</p>
+
+  <p>It should now be clear that these weights are just like the filters applied to our input in the first tutorial. In both cases, when we multiply a weight matrix by a vector, each row of the matrix is a filter looking for a particular "thing" in that vector. The match measures how similar their directions are, and it's scored by taking the dot product of the row with the input or memory vector: a projection of the vector onto the filter.</p>
+  <div class="stack">
+    <span class="codechip big">input_part = self.W_xh @ x</span>
+    <span class="codechip big">y = self.W_hy @ self.h</span>
+  </div>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // The output filters (rows of W_hy), one per vocabulary word, in hidden space.
+  const WORDS = [
+    { w: 'barked', c: '#ff6fb5', row: [-0.3, 1.4] },
+    { w: 'ran',    c: '#b48cff', row: [0.4, 1.0] },
+    { w: 'mat',    c: '#6fcf5f', row: [1.3, 0.1] },
+    { w: 'sofa',   c: '#4fc3e0', row: [1.0, -0.4] },
+    { w: 'the',    c: '#f2c94c', row: [-1.2, 0.4] },
+    { w: 'dog',    c: '#f0644f', row: [0.3, -1.4] },
+  ];
+  const H_DOG = [0.4, 1.6], H_CAT = [1.7, 0.4];
+  const HM = '#f4a261';
+  const fmt = v => (Math.round(v * 100) / 100).toFixed(2).replace('-', '−');
+  const f1 = v => String(v).replace('-', '−');
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const scores = h => WORDS.map(W => dot(W.row, h));
+  const softmax = s => { const m = Math.max(...s), e = s.map(v => Math.exp(v - m)), z = e.reduce((a, b) => a + b); return e.map(v => v / z); };
+  const ax = ['h[0]', 'h[1]'];
+
+  Tut.plot('p-t1', { x: [-1, 3.5], y: [-1, 3.5], width: 240, alt: 'Tutorial 1 recap: input_part (2, 3).',
+    vecs: [
+      { to: [1, 1.5], c: '#c59bff', w: 2, label: 'W_xh row 2', size: 11, lp: [-6, -4] },
+      { to: [1.5, 1], c: '#9a7d2a', w: 2, label: 'x (1.5, 1)', size: 11 },
+      { to: [1, 0.5], c: '#58c4dd', w: 2, label: 'W_xh row 1', size: 11, lp: [6, 10] },
+      { to: [2, 3], c: '#ffd84d', label: 'input_part (2, 3)', size: 12 },
+    ] });
+
+  Tut.plot('p-hdog', { x: [-2, 2], y: [-1, 2.2], width: 280, axes: ax, alt: 'The memory after "the dog" points up and slightly right.',
+    vecs: [{ to: H_DOG, c: HM, label: 'h after "the dog"', lp: [-8, -8] }] });
+
+  // W_hy as a coloured matrix with word labels.
+  const rows = WORDS.map(W => `<span class="r w-${W.w}"><span class="t-w">${f1(W.row[0])}</span><span class="t-w">${f1(W.row[1])}</span></span>`).join('');
+  const lbls = WORDS.map(W => `<span class="w-${W.w}" style="color:var(--w);filter:brightness(0.75);font-family:var(--font-math);font-style:italic">${W.w}</span>`).join('');
+  document.getElementById('m-why').innerHTML = `<span class="eqn"><span class="mi">W<sub>hy</sub></span> <span class="op">=</span>
+    <span class="mx c2">${rows}</span><span style="display:grid;gap:2px;font-size:14px;line-height:1.55">${lbls}</span></span>`;
+
+  // Training-example clouds: where the memory pointed when each word came next.
+  const clouds = WORDS.flatMap((W, k) => Tut.cloud(97 + k * 31, [W.row[0] * 1.3, W.row[1] * 1.3], 9, 0.32)
+    .map(at => ({ at, c: W.c, r: 2.4, op: 0.8 })));
+  const fade = clouds.map(d => ({ ...d, op: 0.35 }));
+  const arrows = (op = 1) => WORDS.map(W => ({ to: W.row, c: W.c, w: 2.4, op, label: `"${W.w}"`, size: 12,
+    lp: [W.row[0] < 0 ? -6 : 6, W.row[1] < 0 ? 14 : -4] }));
+  const range = { x: [-2.4, 2.6], y: [-2.4, 2.6], width: 380, axes: ax };
+
+  Tut.plot('p-clouds', { ...range, alt: 'Clouds of memory positions from training examples, one colour per next word, with the "the dog" memory.',
+    dots: clouds, vecs: [{ to: H_DOG, c: HM, label: 'h after "the dog"', lp: [-8, -8] }] });
+  Tut.plot('p-dirs', { ...range, alt: 'Each word has a learned direction through its cloud.',
+    dots: fade, vecs: [...arrows(), { to: H_DOG, c: HM, w: 3.5, label: 'h after "the dog"', lp: [10, 8] }] });
+
+  // W_hy @ h = scores, laid out as a matrix-vector product with a caption per row.
+  const s = scores(H_DOG);
+  document.getElementById('m-scores').innerHTML = `<span class="eqn">
+    <span class="mx c2">${rows}</span><span class="op">·</span>
+    <span class="mx c1"><span class="t-hm">${H_DOG[0]}</span><span class="t-hm">${H_DOG[1]}</span></span><span class="op">=</span>
+    <span class="mx c1">${WORDS.map((W, k) => `<span class="w-${W.w} t-w">${fmt(s[k])}</span>`).join('')}</span>
+    <span style="display:grid;gap:2px;font-size:13px;line-height:1.75;text-align:left">${WORDS.map(W =>
+      `<span class="tag">filter for "${W.w}"</span>`).join('')}</span></span>`;
+
+  // Bar charts: raw scores (signed, around a zero line) and softmax probabilities.
+  function bars(id, title, vals, signed) {
+    const max = Math.max(...vals.map(Math.abs));
+    document.getElementById(id).innerHTML = `<div class="bars" role="img" aria-label="${title}: ${WORDS.map((W, k) => `${W.w} ${signed ? fmt(vals[k]) : Math.round(vals[k] * 100) + '%'}`).join(', ')}">
+      <div class="ttl">${title}</div>${WORDS.map((W, k) => {
+        const v = vals[k], pct = Math.abs(v) / max * (signed ? 50 : 100);
+        const left = signed ? (v >= 0 ? 50 : 50 - pct) : 0;
+        return `<div class="row w-${W.w}"><span class="w">${W.w}</span><span class="track">${signed ? '<span class="zero" style="left:50%"></span>' : ''}<i style="left:${left}%;width:${pct}%"></i></span><span class="v">${signed ? fmt(v) : Math.round(v * 100) + '%'}</span></div>`;
+      }).join('')}</div>`;
+  }
+  bars('b-soft-dog', 'probability (softmax)', softmax(s), false);
+  bars('b-dog', 'score = row · h', s, true);
+
+  Tut.plot('p-dog', { ...range, alt: 'The "the dog" memory points closest to the "barked" direction.',
+    dots: fade, vecs: [...arrows(), { to: H_DOG, c: HM, w: 3.5, label: 'h after "the dog"', lp: [10, 8] }] });
+
+  // "the cat sat on the": the memory now points toward "mat"; dashed line shows its projection onto that filter.
+  const sc = scores(H_CAT), mat = WORDS[2].row, k = dot(H_CAT, mat) / dot(mat, mat);
+  Tut.plot('p-cat', { ...range, alt: 'The "the cat sat on the" memory points closest to the "mat" direction.',
+    dots: fade, segs: [{ a: H_CAT, b: [mat[0] * k, mat[1] * k], c: '#6fcf5f' }],
+    vecs: [...arrows(), { to: H_CAT, c: HM, w: 3.5, label: 'h after "the cat sat on the"', lp: [-6, -12], anchor: 'end' }] });
+  bars('b-cat', 'probability (softmax)', softmax(sc), false);
+});
+</script>
+</body>
+</html>

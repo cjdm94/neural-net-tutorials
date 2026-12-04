@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LSTM 3: The input gate and the new LTM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+<script src="lstm.js"></script>
+</head>
+<body data-tutorial="lstm-3">
+<main class="page">
+  <header class="hero">
+    <svg class="gateicon" viewBox="0 0 56 40" aria-hidden="true"><g fill="none" stroke="#1b2230" stroke-width="2"><path d="M4 38V8M52 38V8M4 12q24-10 48 0"/><path d="M10 38V13M16 38V11M22 38V9M28 38V8.5M34 38V9M40 38V11M46 38V13M4 24h48"/></g></svg>
+    <h1>3. Input gate</h1>
+    <span class="codechip big">i = sigmoid(W_in_i @ x + W_stm_i @ h_stm + b_i)</span>
+  </header>
+
+  <details class="src" data-source="lstm" data-lines="14,15,17,18"></details>
+
+  <p class="lede">The proposed-update weights set the direction and candidate value, in (−1, 1). The input gate sets the proportion of that candidate, in (0, 1), that is let into memory.</p>
+
+  <h2>Step A: Linear transformation of the current input (applying 20 filters)</h2>
+  <p>The weight matrix is a set of 20 filters, each applied to the full current input. The output (including the 20 learned bias terms) is a vector of 20 dot products: 20 scores for how well the input matches the filters. For the input gate, we're learning to what extent each feature of the proposed LTM update should be integrated into the LTM, based on the current input and STM. So say filter 1 of the matrix goes: "Ooh, I found the pattern I was looking for in the input. That means we should keep feature 1 of the proposed LTM update; it'll be useful later!" That should nudge the first element of the sigmoid output closer to one.</p>
+  <div id="eq-a"></div>
+
+  <h2>Step B: Linear transformation of the current STM context (applying 20 filters)</h2>
+  <p>The weight matrix is a set of 20 filters, each applied to the full current STM. The output (including the 20 learned bias terms) is a vector of 20 dot products: 20 scores for how well the STM matches the filters. Again, we're learning to what extent each feature of the proposed LTM update should be integrated into the LTM. So say filter 1 of the matrix goes: "Ooh, I found the pattern I was looking for in the STM. That means we should keep feature 1 of the proposed LTM update; it'll be useful later!" That should nudge the first element of the sigmoid output closer to one.</p>
+  <div id="eq-b"></div>
+
+  <h2>Step C: Add the filtered input and the filtered STM, and pass the sum through a sigmoid</h2>
+  <p>We then sum the filtered input and the filtered STM, and pass the sum through a sigmoid function. For each feature of the proposed LTM update, this gives a scaling factor that expresses: "How much of this feature of the proposed update should we integrate into the LTM?"</p>
+  <div id="eq-c"></div>
+
+  <h2>4. Scale the features of the potential LTM update by the gate values</h2>
+  <p>So a potential LTM update, based on filtered information from the current input and the current STM context, is put forward. The weights learned there express: "based on the current input and STM context, what information should be integrated into the LTM?"</p>
+  <p>Each feature of this potential update is then scaled by activations that are again based on the current input and the current STM context. The weights learned here express: "based on the current input and STM context, to what extent should we integrate each feature of this potential update into the LTM?"</p>
+  <div id="eq-4"></div>
+
+  <h2>5. Set the new LTM as the sum of the gated LTM and the gated potential update</h2>
+  <p>The weights of the forget gate determine to what extent each feature of the current LTM is retained or forgotten. The weights of the input gate determine to what extent each feature of the proposed LTM update (itself a weighted combination of the current input and STM) is integrated into the LTM.</p>
+  <p>Together, the forget and input gates make the LTM going forward a useful balance of the existing LTM and the new information: what in the LTM will be useful to keep for later, what in the LTM may not be, what in the new information will be useful to keep for later, and what in the new information won't be.</p>
+  <div id="eq-5"></div>
+  <aside class="note">The retained LTM comes from step D of the <a href="lstm-1.html">forget gate</a>.</aside>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { V } = Lstm;
+  Lstm.linear(document.getElementById('eq-a'), { src: 'in', gate: 'i', out: V.PRE.i.in });
+  Lstm.linear(document.getElementById('eq-b'), { src: 'stm', gate: 'i', out: V.PRE.i.stm });
+  Lstm.activate(document.getElementById('eq-c'), { gate: 'i', fn: 'sigmoid', cls: 'l-ig', cap: 'input gate i' });
+  Lstm.product(document.getElementById('eq-4'), [
+    { vals: V.p, cls: 'l-prop', cap: 'proposed update' },
+    { vals: V.i, cls: 'l-ig', cap: 'input gate i' },
+    { vals: V.gated, cls: 'l-up', cap: 'gated update' },
+  ]);
+  Lstm.product(document.getElementById('eq-5'), [
+    { vals: V.kept, cls: 'l-fg', cap: 'retained LTM' },
+    { vals: V.gated, cls: 'l-up', cap: 'gated update' },
+    { vals: V.cNew, cls: 'l-new', cap: 'new LTM' },
+  ], '+');
+});
+</script>
+</body>
+</html>

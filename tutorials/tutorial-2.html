@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorial 2: Memory and recurrence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+</head>
+<body data-tutorial="2">
+<main class="page">
+  <header class="hero">
+    <h1>Tutorial 2</h1>
+    <span class="codechip big">self.h = memory_part + input_part</span>
+  </header>
+
+  <div class="concept" aria-label="self.W_hh and self.h combine into memory_part">
+    <div class="card"><b>self.W_hh</b>A weight matrix of filters applied to the memory.</div>
+    <div class="card h"><b>self.h</b>Our hidden state. This is our memory: it keeps a running summary of previous inputs.</div>
+    <svg viewBox="0 0 408 36" preserveAspectRatio="none" aria-hidden="true"><path d="M95 0 L204 34 M313 0 L204 34"/></svg>
+    <div class="out"><div class="card">memory_part = self.W_hh @ self.h</div></div>
+  </div>
+
+  <details class="src" data-lines="16,18,20"></details>
+
+  <h2>(2) Transforming the input and the current hidden state (memory)</h2>
+  <p>As we just saw, the network measures how strongly our input vector <span class="mi">x</span> matches each of the two neural filters (the rows of the weight matrix), and collects those responses into <mark class="x">a new vector</mark>.</p>
+  <div class="figrow">
+    <figure><div id="p-input" style="width:260px"></div></figure>
+    <span class="codechip big">input_part = self.W_xh @ x</span>
+  </div>
+
+  <p>The network does exactly the same thing to our <mark class="hm">current hidden state</mark>. This is the network's running summary of all the previous inputs: its internal memory.</p>
+  <div class="figrow">
+    <span class="codechip big">memory_part = self.W_hh @ self.h</span>
+    <figure><div id="p-memory" style="width:260px"></div></figure>
+  </div>
+  <aside class="note">The numbers here are illustrative: <span class="mi">h</span> = (1, 1), with <span class="mi">W<sub>hh</sub></span> rows (1, −0.5) and (0.5, 1). The two dot products give the memory part (0.5, 1.5).</aside>
+
+  <h3>Updating the hidden state: combining a new input with the existing memory</h3>
+  <p>Next, these two new vectors, the filtered input and the filtered memory, are added together, and the sum becomes the new memory state. <strong>This is recurrence.</strong></p>
+  <p>In other words, the up-to-date memory at any point is a combination of the previous memory (a summary of the entire history of inputs) and the new input.</p>
+
+  <div class="eqbox center">
+    <span class="eqn">
+      <span class="mx c1"><span class="t-x">2</span><span class="t-x">3</span></span>
+      <span class="op">+</span>
+      <span class="mx c1"><span class="t-hm">0.5</span><span class="t-hm">1.5</span></span>
+      <span class="op">=</span>
+      <span class="mx c1"><span><span class="t-x">2</span> + <span class="t-hm">0.5</span></span><span><span class="t-x">3</span> + <span class="t-hm">1.5</span></span></span>
+      <span class="op">=</span>
+      <span class="mx c1"><span>2.5</span><span>4.5</span></span>
+    </span>
+  </div>
+  <figure><div id="p-sum" style="width:min(100%, 400px)"></div><figcaption>Tip to tail: the memory part is added on the end of the input part.</figcaption></figure>
+
+  <h3>If the hidden state is filtered new input plus filtered existing memory, what is the role of the two weight matrices?</h3>
+  <p>We know they act as filters. But to what end?</p>
+  <p><span class="codechip">W_xh</span> determines how the input is projected into the hidden space: which input features influence which memory units.</p>
+  <p><span class="codechip">W_hh</span> determines how the previous hidden state is transformed and carried forward.</p>
+  <p>The relative influence of these two terms decides how much the new memory state reflects the new input versus past context. In training, the network learns the balance of input and memory, expressed in these two weight matrices, that helps it minimise its loss and succeed at its task.</p>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const C = { x: '#ffd84d', r1: '#58c4dd', r2: '#c59bff', m1: '#83c167', m2: '#ff79c6', hm: '#f4a261', white: '#e6ebf2' };
+
+  Tut.plot('p-input', { x: [-1, 4], y: [-1, 3.6], width: 260, alt: 'input_part (2, 3) with the two W_xh rows and x.',
+    vecs: [
+      { to: [1, 1.5], c: C.r2, w: 2, label: 'W_xh row 2 (1, 1.5)', size: 11, lp: [-4, -6], anchor: 'start' },
+      { to: [1.5, 1], c: '#9a7d2a', w: 2, label: 'x (1.5, 1)', size: 11 },
+      { to: [1, 0.5], c: C.r1, w: 2, label: 'W_xh row 1 (1, 0.5)', size: 11, lp: [6, 10] },
+      { to: [2, 3], c: C.x, label: 'input_part (2, 3)', size: 12 },
+    ] });
+
+  Tut.plot('p-memory', { x: [-1.2, 3.2], y: [-1.2, 2.2], width: 260, alt: 'memory_part (0.5, 1.5) from h = (1, 1) and the two W_hh rows.',
+    vecs: [
+      { to: [1, -0.5], c: C.m1, w: 2, label: 'W_hh row 1 (1, −0.5)', size: 11, lp: [4, 12] },
+      { to: [0.5, 1], c: C.m2, w: 2, label: 'W_hh row 2 (0.5, 1)', size: 11, lp: [8, 4] },
+      { to: [1, 1], c: '#8a5a33', w: 2, label: 'h (1, 1)', size: 11, lp: [8, 12] },
+      { to: [0.5, 1.5], c: C.hm, label: 'memory_part (0.5, 1.5)', size: 12, lp: [-24, -10], anchor: 'start' },
+    ] });
+
+  Tut.plot('p-sum', { x: [-1, 5], y: [-1, 5], width: 400, alt: 'input_part (2, 3) plus memory_part (0.5, 1.5) equals (2.5, 4.5).',
+    segs: [{ a: [0, 0], b: [0.5, 1.5], c: C.hm, op: 0.5 }, { a: [0.5, 1.5], b: [2.5, 4.5], c: C.x, op: 0.5 }],
+    vecs: [
+      { to: [2, 3], c: C.x, label: 'input_part (2, 3)', lp: [-10, 30], anchor: 'start' },
+      { from: [2, 3], to: [2.5, 4.5], c: C.hm, label: 'memory_part (0.5, 1.5)', lp: [-2, 26], anchor: 'start' },
+      { to: [2.5, 4.5], c: C.white, w: 3.5, label: 'sum (2.5, 4.5)', lp: [8, 2] },
+    ] });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BPTT 1: The unrolled graph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+</head>
+<body data-tutorial="bptt-1">
+<main class="page">
+  <header class="hero">
+    <h1>Backpropagation through time</h1>
+    <span class="codechip big">nll.backward()</span>
+  </header>
+
+  <p class="lede">As the RNN reads a sequence, every step adds more nodes to one computational graph. The same three matrices, <span class="codechip">W_xh</span>, <span class="codechip">W_hh</span> and <span class="codechip">W_hy</span>, are used again at every step, so they appear in the graph once per step. Each step also produces a loss for its prediction of the next token.</p>
+
+  <figure class="wide">
+    <div class="chips" role="group" aria-label="Highlight part of the graph">
+      <span>Highlight:</span>
+      <button class="chip" data-hl="" aria-pressed="true">Nothing</button>
+      <button class="chip" data-hl="tag:W_xh" aria-pressed="false">Every W_xh</button>
+      <button class="chip" data-hl="tag:W_hh" aria-pressed="false">Every W_hh</button>
+      <button class="chip" data-hl="tag:W_hy" aria-pressed="false">Every W_hy</button>
+      <button class="chip" data-hl="path:L_1" aria-pressed="false">Path back from L_1</button>
+      <button class="chip" data-hl="path:nll" aria-pressed="false">Path back from the final loss</button>
+    </div>
+    <div class="graphwrap" id="graph"></div>
+    <figcaption>The unrolled graph for four steps (it carries on the same way for longer sequences). Scroll sideways to follow it. Squares are values, circles are operations, and every loss feeds the running total <span class="codechip">nll</span>, the final loss.</figcaption>
+  </figure>
+
+  <h2>Following one loss back</h2>
+  <p>At <span class="codechip">L_1</span>, we compute the gradients all the way back through the graph so that we can nudge the weight matrices <span class="codechip">W_hy</span>, <span class="codechip">W_hh</span> and <span class="codechip">W_xh</span>. On the way back we meet <span class="codechip">W_hh</span> and <span class="codechip">W_xh</span> twice, once at each time step. (Try "Path back from L_1" above.)</p>
+  <p>In other words, we're asking: "how could we update the weights at the current step to reduce the loss here, but also, how might we have updated the weights at the previous step to reduce the loss <em>here</em> too?"</p>
+  <p>Let's focus on <span class="codechip">W_hh</span>. Say we're computing the loss at time step 2 (<span class="codechip">L_1</span>, which is predicted from <span class="codechip">h_2</span>). We compute a gradient for our matrix with respect to that loss at time step 2. But then we meet the same matrix again, earlier in the graph at time step 1, and we compute a gradient for it a second time.</p>
+  <p><span class="codechip">loss.backward()</span> computes all the derivatives with respect to the loss, and that includes a gradient for <span class="codechip">W_hh</span> twice. Because it's one matrix, autograd adds them together, so <span class="codechip">W_hh.grad</span> holds the sum of both.</p>
+  <pre class="code">
+for p in parameters:
+    p.data += -0.01 * p.grad</pre>
+  <p>Then we nudge the weights a small step against the gradient, downhill on the loss. That single step is effectively a combination of the matrix's contributions to the error at two different points in time.</p>
+
+  <p class="big">Remember what our matrices are doing: they're "deciding" what to carry forward from the memory of the past and what to leave behind, and which parts of the new input to integrate into the memory. So BPTT lets us ask: how could we nudge the matrices a few time steps back, so that they gave a different combination of memory and new information that would ultimately lead to a better prediction of the next token (a lower loss) <em>now</em>, at this current time step?</p>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // Build the unrolled graph: nodes with positions, and edges from input to output.
+  const T = 4, CW = 600, X0 = 70;
+  const STY = {
+    W_xh: { fill: '#f5c6c0', stroke: '#e3a198', ink: '#1b2230' },
+    x:    { fill: '#5aabf5', stroke: '#3b8fdc', ink: '#ffffff' },
+    W_hh: { fill: '#e05a35', stroke: '#c2441f', ink: '#ffffff' },
+    h:    { fill: '#84d47e', stroke: '#5fb158', ink: '#1b2230' },
+    W_hy: { fill: '#f5c2e8', stroke: '#e39bd2', ink: '#1b2230' },
+    L:    { fill: '#8055f5', stroke: '#6a3fe0', ink: '#ffffff' },
+    val:  { fill: '#ffffff', stroke: '#b9c0cb', ink: '#1b2230' },
+    op:   { fill: '#ffffff', stroke: '#b9c0cb', ink: '#1b2230' },
+  };
+  const nodes = {}, edges = [];
+  const add = (id, kind, x, y, label, o = {}) => (nodes[id] = { id, kind, x, y, label, w: o.w || 84, h: o.h || 52, tag: o.tag || kind });
+  const op = (id, x, y, label) => add(id, 'op', x, y, label, { w: 44, h: 44 });
+  const link = (a, b) => edges.push([a, b]);
+
+  add('h_0', 'h', X0, 290, 'h_0');
+  for (let t = 0; t < T; t++) {
+    const a = X0 + t * CW;
+    add(`Wxh${t}`, 'W_xh', a, 40, 'W_xh');
+    add(`x_${t}`, 'x', a, 125, `x_${t}`);
+    add(`Whh${t}`, 'W_hh', a, 210, 'W_hh');
+    op(`m1_${t}`, a + 140, 85, '*');  add(`ax${t}`, 'val', a + 240, 85, `W_xh @ x_${t}`, { w: 120 });
+    op(`m2_${t}`, a + 140, 255, '*'); add(`ah${t}`, 'val', a + 240, 255, `W_hh @ h_${t}`, { w: 120 });
+    op(`p_${t}`, a + 350, 170, '+');
+    add(`s_${t}`, 'val', a + 450, 170, [`W_xh @ x_${t} +`, `W_hh @ h_${t}`], { w: 140, h: 56 });
+    op(`t_${t}`, a + 555, 170, 'tanh');
+    add(`h_${t + 1}`, 'h', a + CW, 290, `h_${t + 1}`);
+    link(`Wxh${t}`, `m1_${t}`); link(`x_${t}`, `m1_${t}`); link(`m1_${t}`, `ax${t}`);
+    link(`Whh${t}`, `m2_${t}`); link(`h_${t}`, `m2_${t}`); link(`m2_${t}`, `ah${t}`);
+    link(`ax${t}`, `p_${t}`); link(`ah${t}`, `p_${t}`); link(`p_${t}`, `s_${t}`); link(`s_${t}`, `t_${t}`); link(`t_${t}`, `h_${t + 1}`);
+  }
+  // Each new hidden state predicts the next token: W_hy @ h_t gives the loss L_(t-1).
+  for (let t = 1; t <= T; t++) {
+    const a = X0 + t * CW;
+    add(`Why${t}`, 'W_hy', a, 400, 'W_hy');
+    op(`m3_${t}`, a + 140, 375, '*');
+    add(`ay${t}`, 'val', a + 240, 375, `W_hy @ h_${t}`, { w: 120 });
+    add(`L_${t - 1}`, 'L', a + 370, 375, `L_${t - 1}`, { w: 70 });
+    link(`h_${t}`, `m3_${t}`); link(`Why${t}`, `m3_${t}`); link(`m3_${t}`, `ay${t}`); link(`ay${t}`, `L_${t - 1}`);
+  }
+  const W = X0 + T * CW + 560, H = 520;
+  add('nll', 'L', W - 90, 470, ['nll', 'FINAL LOSS'], { w: 120, h: 56, tag: 'L' });
+  for (let t = 0; t < T; t++) link(`L_${t}`, 'nll');
+
+  // Draw.
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${Math.round(W * 0.78)}" height="${Math.round(H * 0.78)}" role="img" aria-label="Unrolled RNN computational graph for four time steps">
+    <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8593a8"/></marker>
+    <marker id="arr-hi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#7c4dff"/></marker></defs>`;
+  const edgeEls = edges.map(([a, b]) => {
+    const A = nodes[a], B = nodes[b];
+    let d;
+    if (b === 'nll') {
+      // Losses drop to a rail along the bottom, then run right into the final loss.
+      d = `M${A.x} ${A.y + A.h / 2} V${B.y} H${B.x - B.w / 2}`;
+    } else {
+      const ax = A.x + A.w / 2, ay = A.y, bx = B.x - B.w / 2, by = B.y;
+      d = `M${ax} ${ay} L${bx} ${by}`;
+    }
+    return `<path class="g-edge" data-a="${a}" data-b="${b}" d="${d}" fill="none" stroke="#8593a8" stroke-width="1.3" marker-end="url(#arr)"/>`;
+  });
+  svg += edgeEls.join('');
+  Object.values(nodes).forEach(n => {
+    const s = STY[n.kind], lines = [].concat(n.label);
+    const shape = n.kind === 'op'
+      ? `<ellipse cx="${n.x}" cy="${n.y}" rx="${n.label === 'tanh' ? 28 : 22}" ry="22" fill="${s.fill}" stroke="${s.stroke}"/>`
+      : `<rect x="${n.x - n.w / 2}" y="${n.y - n.h / 2}" width="${n.w}" height="${n.h}" rx="2" fill="${s.fill}" stroke="${s.stroke}"/>`;
+    const text = lines.map((l, k) => `<text x="${n.x}" y="${n.y + 4 + (k - (lines.length - 1) / 2) * 15}" text-anchor="middle" font-family="var(--font-ui)" font-size="${n.kind === 'op' && n.label !== 'tanh' ? 16 : 12.5}" fill="${s.ink}">${l}</text>`).join('');
+    svg += `<g class="g-node" data-id="${n.id}" data-tag="${n.tag}">${shape}${text}</g>`;
+  });
+  const host = document.getElementById('graph');
+  host.innerHTML = svg + '</svg>';
+  const root = host.querySelector('svg');
+
+  // Highlighting: every copy of a matrix, or everything a loss's gradient flows back into.
+  const parents = {};
+  edges.forEach(([a, b]) => (parents[b] = parents[b] || []).push(a));
+  const ancestors = id => { const seen = new Set([id]), stack = [id]; while (stack.length) (parents[stack.pop()] || []).forEach(p => { if (!seen.has(p)) { seen.add(p); stack.push(p); } }); return seen; };
+  function highlight(spec) {
+    root.classList.toggle('dim', !!spec);
+    root.querySelectorAll('.hi').forEach(e => e.classList.remove('hi'));
+    root.querySelectorAll('.g-edge').forEach(e => e.setAttribute('marker-end', 'url(#arr)'));
+    if (!spec) return;
+    const [kind, arg] = spec.split(':');
+    if (kind === 'tag') {
+      root.querySelectorAll(`.g-node[data-tag="${arg}"]`).forEach(e => e.classList.add('hi'));
+    } else {
+      const on = ancestors(arg);
+      root.querySelectorAll('.g-node').forEach(e => on.has(e.dataset.id) && e.classList.add('hi'));
+      root.querySelectorAll('.g-edge').forEach(e => {
+        if (on.has(e.dataset.a) && on.has(e.dataset.b)) { e.classList.add('hi'); e.setAttribute('marker-end', 'url(#arr-hi)'); }
+      });
+    }
+  }
+  document.querySelectorAll('.chip[data-hl]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.chip[data-hl]').forEach(c => c.setAttribute('aria-pressed', String(c === b)));
+    highlight(b.dataset.hl);
+  }));
+});
+</script>
+</body>
+</html>
