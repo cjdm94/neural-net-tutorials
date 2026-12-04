@@ -22,7 +22,12 @@ Fonts load from Google Fonts. Everything else is inline.
 3. `tutorial-3.html`: `np.maximum(0, …)`, what the nonlinearity buys us
 4. `tutorial-4.html`: `y = self.W_hy @ self.h`, output filters as word directions in memory space
 
-A second group walks through one LSTM step, gate by gate:
+A second group covers backpropagation through time:
+
+1. `bptt-1.html`: the unrolled computational graph, with buttons that highlight every copy of a matrix or the path a loss backpropagates through
+2. `bptt-2.html`: how far back gradients flow with no BPTT, one graph across all steps, and truncated BPTT, each with a gradient-reach chart
+
+A third group walks through one LSTM step, gate by gate:
 
 1. `lstm-1.html`: the forget gate
 2. `lstm-2.html`: the proposed (candidate) LTM update

@@ -7,6 +7,8 @@
     { id: '2', group: 'RNN', n: 2, file: 'tutorial-2.html', title: 'Memory and recurrence' },
     { id: '3', group: 'RNN', n: 3, file: 'tutorial-3.html', title: 'The nonlinearity' },
     { id: '4', group: 'RNN', n: 4, file: 'tutorial-4.html', title: 'The output' },
+    { id: 'bptt-1', group: 'BPTT', n: 1, file: 'bptt-1.html', title: 'The unrolled graph' },
+    { id: 'bptt-2', group: 'BPTT', n: 2, file: 'bptt-2.html', title: 'How far back?' },
     { id: 'lstm-1', group: 'LSTM', n: 1, file: 'lstm-1.html', title: 'Forget gate' },
     { id: 'lstm-2', group: 'LSTM', n: 2, file: 'lstm-2.html', title: 'Proposed update' },
     { id: 'lstm-3', group: 'LSTM', n: 3, file: 'lstm-3.html', title: 'Input gate and new LTM' },
@@ -80,7 +82,7 @@ class LSTM:
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   function highlight(line) {
     // Tokenise once so later rules never match inside markup an earlier rule produced.
-    const re = /(#.*)|("[^"]*")|\b(import|as|class|def|return|for|in)\b|\b(self)\b|(\d+\.?\d*)|(@)|([^"#\w@]+|\w+)/g;
+    const re = /(#.*)|("[^"]*")|\b(import|as|class|def|return|for|in|if|None|True|False)\b|\b(self)\b|(\d+\.?\d*)|(@)|([^"#\w@]+|\w+)/g;
     let out = '', m;
     while ((m = re.exec(line))) {
       const [t, com, str, kw, self, num, at] = m;
@@ -121,6 +123,14 @@ class LSTM:
       const lines = src.split('\n').map((l, i) =>
         `<span class="ln${on.includes(i + 1) ? ' on' : ''}"><span class="no">${i + 1}</span>${highlight(l) || ' '}</span>`);
       d.innerHTML = `<summary>The full ${name} code. This tutorial is about the highlighted lines.</summary><pre><code>${lines.join('')}</code></pre>`;
+    });
+
+    // Standalone code listings: <pre class="code" data-lines="3,4">plain source</pre>
+    document.querySelectorAll('pre.code').forEach(pre => {
+      const on = (pre.dataset.lines || '').split(',').map(Number);
+      const src = pre.textContent.replace(/^\n/, '').replace(/\s+$/, '');
+      pre.innerHTML = `<code>${src.split('\n').map((l, i) =>
+        `<span class="ln${on.includes(i + 1) ? ' on' : ''}">${highlight(l) || ' '}</span>`).join('')}</code>`;
     });
   }
 

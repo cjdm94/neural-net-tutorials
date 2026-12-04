@@ -238,3 +238,26 @@ table.ex td:first-child { font-weight: 600; color: var(--fg); white-space: nowra
 .lab > .cap .bv { font-size: 14px; }
 [id^="tr-"] { margin: 18px 0 22px; }
 .codechip.big { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+
+/* standalone code listings */
+pre.code { background: var(--code-bg); color: #e6ebf2; border-radius: 8px; margin: 18px 0; padding: 12px 0; overflow-x: auto; font-family: var(--font-code); font-size: 13px; line-height: 1.6; }
+pre.code .ln { display: block; padding: 0 16px; border-left: 3px solid transparent; }
+pre.code .ln.on { background: rgba(255, 216, 77, 0.1); border-left-color: var(--x); }
+
+/* wide figures that break out of the text column */
+.wide { width: min(1180px, calc(100vw - 48px)); margin-left: 50%; transform: translateX(-50%); }
+.graphwrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); }
+.graphwrap svg { display: block; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; font-size: 13px; color: var(--muted); }
+.chip { border: 1px solid var(--rule); background: var(--card); border-radius: 999px; padding: 4px 11px; cursor: pointer; font: inherit; color: var(--fg); }
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+.g-node, .g-edge { transition: opacity .2s; }
+.dim .g-node:not(.hi), .dim .g-edge:not(.hi) { opacity: 0.14; }
+.g-edge.hi { stroke: #7c4dff; stroke-width: 2.2; }
+.big { font-size: clamp(20px, 3vw, 26px); line-height: 1.45; font-weight: 500; color: var(--fg); margin: 28px 0; }
+.regime { margin: 56px 0 0; }
+.reach { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; }
+figure.wide { display: block; }
+figure.wide figcaption { margin: 8px auto 0; }
+.graphwrap { width: 100%; max-width: 100%; }

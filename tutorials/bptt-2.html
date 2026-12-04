@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BPTT 2: How far back should gradients flow?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorial.css">
+<script src="tutorial.js"></script>
+</head>
+<body data-tutorial="bptt-2">
+<main class="page">
+  <header class="hero">
+    <h1>How far back should gradients flow?</h1>
+    <span class="codechip big">h = h.detach()</span>
+  </header>
+
+  <p class="lede">The same training loop can build the graph from <a href="bptt-1.html">the previous page</a> in three different ways, depending on where we cut it. Where we cut it decides how far back in time each loss can reach, and so how far ahead each hidden state is trained to look.</p>
+  <p>Each regime below has a chart. Rows are losses (<span class="codechip">L_t</span>, the prediction at step <span class="mi">t</span>), columns are time steps, and a filled cell means that loss's gradient reaches the weights as they were used at that step. <strong>Read along a row</strong> to see how far back a loss can assign blame. <strong>Read down a column</strong> to see how far ahead that step's hidden state is trained to help.</p>
+
+  <section class="regime">
+    <h2>1. Training without BPTT: a fresh graph at every step</h2>
+    <p class="big">This adjusts the weights so that what the network stores in its hidden state <em>now</em> helps its predictions <em>now</em>. Myopia!</p>
+    <pre class="code" data-lines="2">
+for i, x in enumerate(X[:1000000]):
+    h = h.detach()
+
+    emb = torch.cat((C[x[0]], C[x[1]], C[x[2]]))
+    h = torch.tanh((W_xh @ emb) + (W_hh @ h) + b_h)
+    logits = W_hy @ h + b_y
+
+    counts = logits.exp()
+    probs = counts / counts.sum()
+    nll = -probs[Y[i]].log()
+
+    for p in params:
+        p.grad = None
+    nll.backward()
+
+    for p in params:
+        p.data += -0.01 * p.grad</pre>
+    <aside class="note"><span class="codechip">h.detach()</span> on its own does nothing to <span class="mi">h</span>: it returns a new, detached tensor. It has to be assigned back, <span class="codechip">h = h.detach()</span>, to cut the graph.</aside>
+    <p>Here we reset the graph at every time step with <span class="codechip">h.detach()</span>. That means when we compute the loss and backprop, gradients flow back through just the nodes of the current time step, never through earlier time steps. So we only ever ask how much the matrix contributed to the error <em>at this step</em>. We can never ask: how much did this matrix, 5 time steps ago, contribute to the error now?</p>
+    <p>For example: how did the way <span class="codechip">W_hh</span> transformed the hidden state 5 steps ago affect the error now? Or more precisely, how did what the matrix chose, 5 steps ago, to carry forward from the memory of the text sequence contribute to the error now, when trying to predict the next token?</p>
+    <figure><div id="ch-none"></div><figcaption>Only the diagonal: each loss reaches only its own step.</figcaption></figure>
+  </section>
+
+  <section class="regime">
+    <h2>2. Training with a single graph across all time steps</h2>
+    <p class="big">This adjusts the weights so that what the network stores in its hidden state <em>now</em> is meant to help its predictions at every later step, all the way out to the horizon! (And it doesn't work, for reasons we'll explore next.)</p>
+    <pre class="code" data-lines="12">
+for i, x in enumerate(X[:1000000]):
+    emb = torch.cat((C[x[0]], C[x[1]], C[x[2]]))
+    h = torch.tanh((W_xh @ emb) + (W_hh @ h) + b_h)
+    logits = W_hy @ h + b_y
+
+    counts = logits.exp()
+    probs = counts / counts.sum()
+    nll = -probs[Y[i]].log()
+
+    for p in params:
+        p.grad = None
+    nll.backward(retain_graph=True)
+
+    for p in params:
+        p.data += -0.01 * p.grad</pre>
+    <aside class="note"><span class="codechip">retain_graph=True</span> is needed because the next step's backward pass runs through this step's part of the graph again. Without it, PyTorch frees those buffers after the first backward and raises an error.</aside>
+    <p>If we did this (with <span class="codechip">retain_graph=True</span>), where we never cut the graph, what happens?</p>
+    <p>It builds out the full computational graph from <a href="bptt-1.html">the previous page</a>. But that gives the opposite problem to having no long-range error: now, at each time step, the error is backpropagated through the entire, ever-growing graph (imagine it after 100,000 steps), accumulating gradients for the matrices thousands of times. We don't want that, for reasons explored in the next tutorials.</p>
+    <figure><div id="ch-full"></div><figcaption>The whole lower triangle: every loss reaches all the way back to step 0.</figcaption></figure>
+  </section>
+
+  <section class="regime">
+    <h2>3. Truncated BPTT, in blocks of k</h2>
+    <p class="big">What the hidden state stores <em>now</em> is trained to help predictions up to <span class="mi">k</span> steps later, and <em>now</em> as well. The block length is the horizon. A step near the end of a block only gets a short look ahead, because the cut comes soon after it.</p>
+    <pre class="code" data-lines="1,2,11,13,16,21,22">
+nll = 0.0
+bptt_epochs = 8
+
+for i, x in enumerate(X[:1000000]):
+    emb = torch.cat((C[x[0]], C[x[1]], C[x[2]]))
+    h = torch.tanh((W_xh @ emb) + (W_hh @ h) + b_h)
+    logits = W_hy @ h + b_y
+
+    counts = logits.exp()
+    probs = counts / counts.sum()
+    nll += -probs[Y[i]].log() # keep a running tally of the loss
+
+    if (i+1) % bptt_epochs == 0:
+        for p in params:
+            p.grad = None
+        nll.backward()
+
+        for p in params:
+            p.data += -0.01 * p.grad
+
+        h = h.detach()
+        nll = 0.0</pre>
+    <p>What <span class="codechip">detach</span> does for us is, in a sense, "reset" the graph.</p>
+    <p>In the first 8 iterations here, this code builds out the computational graph from <a href="bptt-1.html">the previous page</a>. That means when we finally call <span class="codechip">nll.backward()</span>, <span class="codechip">nll</span> is the FINAL LOSS box in purple on the far right. The backward pass walks all the way through the graph to the far left, meeting our matrices multiple times and accumulating their gradients, which are then applied two lines below.</p>
+    <p>On this 8th iteration, we detach the hidden state with <span class="codechip">h = h.detach()</span>. This in effect starts a fresh graph over on the left again, with <span class="mi">h</span> as <span class="codechip">h_0</span> (holding the value from the previous 8th step), and then builds the graph up again to the new value of <span class="codechip">nll</span>.</p>
+    <p>Our old <span class="codechip">nll</span> is set to point at a new float, 0.0, so it's no longer the tensor holding the graph from the previous 8 steps.</p>
+    <aside class="note">The hidden state's <em>value</em> still flows across the cut, so the network keeps its memory. Only the <em>gradient</em> path is cut.</aside>
+    <figure><div id="ch-trunc"></div><figcaption>Blocks of 8. Read down the highlighted columns: step 0 is trained to help all 8 losses in its block, while step 7 only helps its own.</figcaption></figure>
+  </section>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const N = 16, K = 8;
+  function chart(id, reach, mark = []) {
+    const c = 20, L = 46, Tp = 34, W = L + N * c + 10, H = Tp + N * c + 26;
+    let s = `<svg class="reach" viewBox="0 0 ${W} ${H}" role="img" aria-label="${document.getElementById(id).nextElementSibling?.textContent || ''}">`;
+    s += `<text x="${L + N * c / 2}" y="12" text-anchor="middle" font-size="11" fill="#677385" font-family="var(--font-ui)">time step the gradient reaches →</text>`;
+    for (let j = 0; j < N; j++) s += `<text x="${L + j * c + c / 2}" y="${Tp - 6}" text-anchor="middle" font-size="9" fill="#677385" font-family="var(--font-code)">${j}</text>`;
+    for (let t = 0; t < N; t++) {
+      s += `<text x="${L - 6}" y="${Tp + t * c + c / 2 + 3}" text-anchor="end" font-size="9" fill="#677385" font-family="var(--font-code)">L_${t}</text>`;
+      for (let j = 0; j < N; j++) {
+        const on = reach(t, j);
+        s += `<rect x="${L + j * c + 1}" y="${Tp + t * c + 1}" width="${c - 2}" height="${c - 2}" rx="2" fill="${on ? (j === t ? '#5b2fd6' : '#9b7bf2') : '#eef1f5'}"/>`;
+      }
+    }
+    mark.forEach(j => { s += `<rect x="${L + j * c}" y="${Tp}" width="${c}" height="${N * c}" fill="none" stroke="#e0a400" stroke-width="2" rx="3"/>`; });
+    s += `<text x="${L}" y="${H - 8}" font-size="10.5" fill="#677385" font-family="var(--font-ui)">rows: the loss being backpropagated · dark: the step's own loss</text>`;
+    document.getElementById(id).innerHTML = s + '</svg>';
+  }
+  chart('ch-none', (t, j) => j === t);
+  chart('ch-full', (t, j) => j <= t);
+  chart('ch-trunc', (t, j) => j <= t && Math.floor(j / K) === Math.floor(t / K), [0, 7]);
+});
+</script>
+</body>
+</html>
