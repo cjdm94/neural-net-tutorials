@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stepwise</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<link rel="stylesheet" href="tutorials/tutorial.css">
+<style>
+/* The contents page: one section per group, each tutorial a clickable card. Shares tutorial.css with the tutorials. */
+.home { max-width: 860px; margin: 0 auto; padding: 56px 16px 80px; }
+.home-hd { margin-bottom: 36px; }
+.home-hd h1 { font-family: var(--font-math); font-size: clamp(40px, 7vw, 60px); line-height: 1; margin: 0 0 12px; }
+.home-hd h1 i { color: #b98a00; font-weight: 400; }
+.home-hd p { font-size: 18px; max-width: 60ch; margin: 0; }
+.toc { display: grid; gap: 44px; }
+.grp-hd { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--rule); padding-bottom: 8px; margin-bottom: 14px; }
+.grp-hd h2 { margin: 0; font-size: 22px; }
+.grp-hd span { color: var(--muted); font-size: 15px; }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.card { display: grid; grid-template-columns: 2.4em minmax(0, 1fr); gap: 2px 12px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); color: var(--fg); text-decoration: none; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.card:hover, .card:focus-visible { border-color: #b7c0cd; box-shadow: 0 6px 20px rgba(24, 32, 44, 0.08); transform: translateY(-1px); }
+.card .num { grid-row: span 3; font-family: var(--font-math); font-size: 26px; line-height: 1.1; color: var(--muted); }
+.card .ttl { font-weight: 600; font-size: 16.5px; }
+.card .desc { color: var(--body); font-size: 14.5px; line-height: 1.5; }
+.card .codechip { justify-self: start; margin-top: 6px; font-size: 12.5px; white-space: normal; overflow-wrap: anywhere; }
+.sub-hd { margin: 22px 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.card.live .num { font-size: 20px; color: #b98a00; }
+</style>
+</head>
+<body>
+<main class="home">
+  <header class="home-hd">
+    <h1>Stepwise <i>tutorials</i></h1>
+    <p>Recurrent neural networks, one line of code at a time: how an RNN step works, how it's trained through time, and how the LSTM keeps its gradients alive.</p>
+  </header>
+
+  <nav class="toc" aria-label="Contents">
+    <section aria-labelledby="g-rnn">
+      <div class="grp-hd"><h2 id="g-rnn">RNN</h2><span>One step of a recurrent network, line by line</span></div>
+      <ol class="cards">
+        <li><a class="card" href="tutorials/tutorial-1.html"><span class="num">1</span><span class="ttl">Matrices as filters</span><span class="desc">A weight matrix read two ways: as a transformation that warps space, and as a bank of filters scoring the input.</span><span class="codechip">input_part = self.W_xh @ x</span></a></li>
+        <li><a class="card" href="tutorials/tutorial-2.html"><span class="num">2</span><span class="ttl">Memory and recurrence</span><span class="desc">The hidden state is filtered too, and adding it to the filtered input is what makes the network recurrent.</span><span class="codechip">self.h = memory_part + input_part</span></a></li>
+        <li><a class="card" href="tutorials/tutorial-3.html"><span class="num">3</span><span class="ttl">The nonlinearity</span><span class="desc">Why "not good" and "not bad" can't be told apart without ReLU, and how it bends hidden space so they can.</span><span class="codechip">self.h = np.maximum(0, memory_part + input_part)</span></a></li>
+        <li><a class="card" href="tutorials/tutorial-4.html"><span class="num">4</span><span class="ttl">The output</span><span class="desc">Output weights as one direction per word in memory space, and how the closest direction wins the prediction.</span><span class="codechip">y = self.W_hy @ self.h</span></a></li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="g-bptt">
+      <div class="grp-hd"><h2 id="g-bptt">BPTT</h2><span>Backpropagation through time</span></div>
+      <ol class="cards">
+        <li><a class="card" href="tutorials/bptt-1.html"><span class="num">1</span><span class="ttl">The unrolled graph</span><span class="desc">Every step adds to one computational graph, so the same matrices appear once per step and collect a gradient from each.</span><span class="codechip">nll.backward()</span></a></li>
+        <li><a class="card" href="tutorials/bptt-2.html"><span class="num">2</span><span class="ttl">How far back should gradients flow?</span><span class="desc">No BPTT, one graph across every step, and truncated BPTT: where each one cuts the graph, and what that does to learning.</span><span class="codechip">h = h.detach()</span></a></li>
+      </ol>
+      <h3 class="sub-hd">Interactive explorations</h3>
+      <ul class="cards">
+        <li><a class="card live" href="bptt-by-hand.html"><span class="num">▶</span><span class="ttl">BPTT by hand</span><span class="desc">Step back through the chain of gradients and watch them shrink or grow with W<sub>hh</sub> and tanh's slope.</span></a></li>
+        <li><a class="card live" href="gradient-flow.html"><span class="num">▶</span><span class="ttl">Gradient flow: exploding and vanishing</span><span class="desc">The RNN's computational graph, with every node's gradient worked out as it flows back.</span></a></li>
+        <li><a class="card live" href="rnn-vanishing-gradients.html"><span class="num">▶</span><span class="ttl">One matrix, many copies</span><span class="desc">Where W<sub>hh</sub>'s gradient comes from: each step's copy contributes, and the early copies get almost nothing.</span></a></li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="g-lstm">
+      <div class="grp-hd"><h2 id="g-lstm">LSTM</h2><span>One LSTM step, gate by gate</span></div>
+      <ol class="cards">
+        <li><a class="card" href="tutorials/lstm-1.html"><span class="num">1</span><span class="ttl">Forget gate</span><span class="desc">How much of each long-term memory feature to keep, and why keeping it lets links span many words.</span><span class="codechip">f = sigmoid(W_in_f @ x + W_stm_f @ h_stm + b_f)</span></a></li>
+        <li><a class="card" href="tutorials/lstm-2.html"><span class="num">2</span><span class="ttl">Proposed update</span><span class="desc">A signed candidate value for each memory feature, between −1 and 1.</span><span class="codechip">c_prop = tanh(W_in_p @ x + W_stm_p @ h_stm + b_p)</span></a></li>
+        <li><a class="card" href="tutorials/lstm-3.html"><span class="num">3</span><span class="ttl">Input gate and new LTM</span><span class="desc">How much of the proposal to let in, and the new long-term memory as kept memory plus gated proposal.</span><span class="codechip">c_ltm = f * c_ltm + i * c_prop</span></a></li>
+        <li><a class="card" href="tutorials/lstm-4.html"><span class="num">4</span><span class="ttl">Output gate and new STM</span><span class="desc">Which features of the squashed long-term memory go into the short-term memory for the next step.</span><span class="codechip">h_stm = o * np.tanh(c_ltm)</span></a></li>
+        <li><a class="card" href="tutorials/lstm-5.html"><span class="num">5</span><span class="ttl">Worked examples</span><span class="desc">Two sentences traced token by token through one memory slot: a plural subject that survives, and a "but" that clears the way.</span></a></li>
+      </ol>
+      <h3 class="sub-hd">Interactive explorations</h3>
+      <ul class="cards">
+        <li><a class="card live" href="lstm-gradient-flow.html"><span class="num">▶</span><span class="ttl">LSTM gradient flow: the computational graph</span><span class="desc">The LSTM's full graph, with gradients flowing back along both the hidden state and the cell state.</span></a></li>
+        <li><a class="card live" href="lstm-toy.html"><span class="num">▶</span><span class="ttl">Toy LSTM: two routes back through time</span><span class="desc">An LSTM small enough for pen and paper, with every path back through time listed and added up.</span></a></li>
+        <li><a class="card live" href="lstm-vanishing-gradients.html"><span class="num">▶</span><span class="ttl">The cell highway carries gradient back to early steps</span><span class="desc">The backward pass played twice, with the cell highway cut and then restored, through four gradient pathways.</span></a></li>
+      </ul>
+    </section>
+  </nav>
+</main>
+</body>
+</html>
