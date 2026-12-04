@@ -56,9 +56,8 @@
       </ol>
       <h3 class="sub-hd">Interactive explorations</h3>
       <ul class="cards">
-        <li><a class="card live" href="bptt-by-hand.html"><span class="num">▶</span><span class="ttl">BPTT by hand</span><span class="desc">Step back through the chain of gradients and watch them shrink or grow with W<sub>hh</sub> and tanh's slope.</span></a></li>
-        <li><a class="card live" href="gradient-flow.html"><span class="num">▶</span><span class="ttl">Gradient flow: exploding and vanishing</span><span class="desc">The RNN's computational graph, with every node's gradient worked out as it flows back.</span></a></li>
-        <li><a class="card live" href="rnn-vanishing-gradients.html"><span class="num">▶</span><span class="ttl">One matrix, many copies</span><span class="desc">Where W<sub>hh</sub>'s gradient comes from: each step's copy contributes, and the early copies get almost nothing.</span></a></li>
+        <li><a class="card live" href="gradient-flow.html"><span class="num">▶</span><span class="ttl">Vanishing hidden-state gradients</span><span class="desc">Follow the hidden-state gradient back through the unrolled graph, and see why each step multiplies it by W<sub>hh</sub>, so it shrinks away (or blows up).</span></a></li>
+        <li><a class="card live" href="rnn-vanishing-gradients.html"><span class="num">▶</span><span class="ttl">From hidden-state gradients to weight gradients</span><span class="desc">Each step's copy of W<sub>hh</sub> gets its gradient from that step's hidden-state gradient, so the early copies get almost nothing and recent steps dominate the update.</span></a></li>
       </ul>
     </section>
 
@@ -74,7 +73,6 @@
       <h3 class="sub-hd">Interactive explorations</h3>
       <ul class="cards">
         <li><a class="card live" href="lstm-gradient-flow.html"><span class="num">▶</span><span class="ttl">LSTM gradient flow: the computational graph</span><span class="desc">The LSTM's full graph, with gradients flowing back along both the hidden state and the cell state.</span></a></li>
-        <li><a class="card live" href="lstm-toy.html"><span class="num">▶</span><span class="ttl">Toy LSTM: two routes back through time</span><span class="desc">An LSTM small enough for pen and paper, with every path back through time listed and added up.</span></a></li>
         <li><a class="card live" href="lstm-vanishing-gradients.html"><span class="num">▶</span><span class="ttl">The cell highway carries gradient back to early steps</span><span class="desc">The backward pass played twice, with the cell highway cut and then restored, through four gradient pathways.</span></a></li>
       </ul>
     </section>
