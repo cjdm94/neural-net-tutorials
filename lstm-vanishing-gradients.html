@@ -196,7 +196,7 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 .edge.cut { stroke: var(--faint); stroke-dasharray: 7 5; }
 .row-bar.hw { fill: var(--c-2); }
 /* the banner naming the gradient pathway being animated */
-.pathway { position: absolute; left: 12px; bottom: 12px; max-width: min(760px, calc(100% - 230px)); background: rgba(255,255,255,0.97); border: 1px solid var(--rule); border-left: 5px solid var(--wh-1); border-radius: 10px; box-shadow: 0 8px 28px rgba(24,32,44,0.16); padding: 10px 14px 11px; opacity: 0; transform: translateY(8px); transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
+.pathway { position: absolute; left: 12px; bottom: 12px; max-width: min(760px, calc(100% - 230px)); background: rgba(255,255,255,0.97); border: 1px solid var(--rule); border-left: 5px solid var(--h-1); border-radius: 10px; box-shadow: 0 8px 28px rgba(24,32,44,0.16); padding: 10px 14px 11px; opacity: 0; transform: translateY(8px); transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
 .pathway.on { opacity: 1; transform: none; }
 .pathway.hw { border-left-color: var(--c-1); }
 .pw-title { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--fg); }
@@ -207,14 +207,14 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 .pw-eq .hl { background: var(--c-3); border-radius: 4px; padding: 0 3px; }
 .hwdot { fill: var(--c-1); }
 .sub { margin: 0; color: var(--muted); font-size: 13px; width: 100%; }
-.route { fill: none; stroke: var(--wh-2); stroke-opacity: 0.38; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+.route { fill: none; stroke: var(--h-2); stroke-opacity: 0.38; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
 .chan { stroke: var(--wh-1); stroke-width: 2; stroke-dasharray: 8 6; stroke-opacity: 0.5; }
 .fam-wh .strip.tot rect, .hc-pill.tot rect { fill: var(--wh-1); }
 .fam-wh .strip.tot text, .fam-wh .strip.tot text .k, .fam-wh .strip.tot text .n, .hc-pill.tot text { fill: #ffffff; font-weight: 500; }
 .fam-wh .strip.newv rect { stroke: var(--wh-1); stroke-width: 2.4; }
 .fam-wh .strip.newv text .n { font-weight: 600; }
 .row-track { fill: var(--panel-2); stroke: var(--rule); stroke-width: 0.5; }
-.row-bar { fill: var(--wh-2); }
+.row-bar { fill: var(--h-2); }
 .row-hd { font-family: var(--font-ui); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; fill: var(--wh-1); }
 .row-op { font-family: var(--font-code); font-size: 18px; fill: var(--muted); text-anchor: middle; dominant-baseline: central; }
 .flash { fill: none; stroke: var(--wh-1); stroke-width: 3; }
@@ -1121,7 +1121,7 @@ async function passFly(id) {
 const opPt = id => [G.N[id].x, G.N[id].y];
 const ptOf = id => G.N[id].kind === 'op' ? opPt(id) : gradPt(id);
 const ptsAttr = a => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-// With the highway cut (phase 1), W_hg^(t)'s gradient comes from h_{t+1}: through o, tanh(c_{t+1}), c_{t+1}, the +, i, g's tanh,
+// Green route. With the highway cut (phase 1), W_hg^(t)'s gradient comes from h_{t+1}: through o, tanh(c_{t+1}), c_{t+1}, the +, i, g's tanh,
 // the + and into the x. With it restored (phase 2) it's picked up at c_{t+1}, which now also holds what came along the highway.
 const R1 = t => ['h' + (t + 1), 'mo' + t, 'tcv' + t, 'tco' + t, 'c' + (t + 1), 'pc' + t, 'ig' + t, 'mi' + t, 'g' + t, 'tg' + t, 'z' + t, 'ad' + t, 'b' + t, 'mh' + t];
 const routeIds = (t, p) => p === 2 ? R1(t).slice(4) : R1(t);
@@ -1247,7 +1247,7 @@ function rowGeom() {
   return { s, y, xTot, ny, top: anyNotes() ? y - (NOTES_BOTTOM + notesH()) * s : ny - 135 * s, right: xTot + 240 * s, track: y - 34 * s };
 }
 const g1 = t => G.N['wh' + t].g1, g2 = t => G.N['wh' + t].g2;
-// each bar: red for the part that came via h only (phase 1), blue for what the highway added (phase 2 minus phase 1)
+// each bar: green for the part that came via h only (phase 1), blue for what the highway added (phase 2 minus phase 1)
 const barMax = () => Math.max(...[...Array(G.T).keys()].map(t => Math.abs(g1(t)) + Math.abs(g2(t) - g1(t))), 1e-300);
 const barR = t => 90 * Math.abs(g1(t)) / barMax(), barB = t => 90 * Math.abs(g2(t) - g1(t)) / barMax();
 const slotExtras = (t, r, b) => `<text class="hc-lab" y="25">${S(`W_hg^{(${t})}`)}</text><rect class="row-track" x="-45" y="32" width="90" height="7" rx="2"/>` +
@@ -1279,7 +1279,7 @@ function rowFrame(state) {
 const rowSvg = () => rowFrame(done.wsum2 ? 2 : 1);
 /* ---------- the notes above the row ---------- */
 const NOTES = [
-  ['1. The same problem as the RNN.', 'With the cell highway cut, the only way back from the loss is through h. Every step back multiplies the gradient by o, tanh\u2032(c), i, tanh\u2032(z) and W_hg, so it shrinks exponentially, and the early copies of W_hg get almost nothing: the red bars collapse on the left, just as in the RNN.'],
+  ['1. The same problem as the RNN.', 'With the cell highway cut, the only way back from the loss is through h. Every step back multiplies the gradient by o, tanh\u2032(c), i, tanh\u2032(z) and W_hg, so it shrinks exponentially, and the early copies of W_hg get almost nothing: the green bars collapse on the left, just as in the RNN.'],
   ['2. The cell highway compensates.', 'Along the cell state, each step back only multiplies the gradient by the forget gate f: no weight matrix and no squashing derivative. At every step it flows down through i\u00b7g into g, h and that step\u2019s W_hg copy, so the early copies get real gradient (the blue part of each bar) and the update learns from early steps too.'],
 ];
 const NOTE_CH = 112, NOTE_LH = 24, NOTE_GAP = 18, NOTES_BOTTOM = 210;
