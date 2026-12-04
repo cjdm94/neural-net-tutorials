@@ -52,6 +52,17 @@
   <p>Ultimately each learned filter in our matrices (and its bias term) determines the size of the sum that goes into the sigmoid, and so determines the output of the sigmoid: to what extent a particular feature of the current LTM is retained or forgotten. Since the sum is a weighted combination of the current input and the current STM context, the network learns: "given this input and this context, which parts of the current LTM will be useful later?"</p>
   <p class="quote">Each matrix row acts as a learned detector for a pattern across the input or STM that signals whether to keep or wipe that specific LTM coordinate.</p>
   <p>So filter (row) 1 of the input matrix goes: "Ooh, I found the pattern I was looking for in the input. That means we should keep feature 1 of the LTM; it'll be useful later!" And the first element of the sigmoid output will be closer to one.</p>
+
+  <h2>Why keeping matters: links across many words</h2>
+  <p>Take the sentence "the cat which my neighbor adopted last year sat". To get "sat" right, the network has to carry <em>the subject is a cat</em> in the LTM across seven intervening steps. At each step the forget gate multiplies that stored feature by <span class="mi">f</span>. If the memory matters, a well-trained forget gate stays close to 1, so the feature survives the trip.</p>
+  <p>The same product works in reverse during training. Along the LTM's direct path, the gradient from the loss at "sat" back to the LTM at "cat" is multiplied by each step's <span class="mi">f</span>, because <span class="mi">c<sub>t</sub></span> = <span class="mi">f<sub>t</sub></span>·<span class="mi">c</span><sub><span class="mi">t</span>−1</sub> + …. With <span class="mi">f</span> near 1, enough gradient reaches "cat" for the network to learn the link.</p>
+  <figure class="wide" style="max-width:980px">
+    <div class="graphwrap" id="carry" style="background:#0d1117;border-color:#0d1117"></div>
+    <div class="chips"><label for="fval">Forget gate <span class="mi">f</span> at each step:</label>
+      <input id="fval" type="range" min="0.3" max="1" step="0.01" value="0.95" style="accent-color:#83c167;width:180px">
+      <output id="fout" class="codechip">0.95</output></div>
+    <figcaption>Drag the slider: at <span class="mi">f</span> = 0.5 the product is 0.5⁷ ≈ 0.008, and the cat→sat link is effectively lost. Adapted from a visual by <a href="https://www.youtube.com/@visuallysimple" target="_blank" rel="noopener">Visually Simple</a> on YouTube.</figcaption>
+  </figure>
 </main>
 
 <script>
@@ -65,6 +76,43 @@ document.addEventListener('DOMContentLoaded', () => {
     { vals: V.f, cap: 'forget gate f' },
     { vals: V.kept, cls: 'l-fg', cap: 'retained LTM' },
   ]);
+
+  // The cat → sat figure: memory carried forward along the top, gradient flowing back along the bottom.
+  const WORDS = ['the', 'cat', 'which', 'my', 'neighbor', 'adopted', 'last', 'year', 'sat'];
+  const FROM = 1, TO = 8, STEPS = TO - FROM;
+  const bw = 96, gap = 12, X0 = 14, W = X0 * 2 + WORDS.length * bw + (WORDS.length - 1) * gap, H = 330;
+  const cx = k => X0 + k * (bw + gap) + bw / 2;
+  function draw(f) {
+    const keep = f >= 0.8, prod = Math.pow(f, STEPS);
+    const green = '#83c167', amber = '#f2c94c', blue = '#58c4dd', red = '#fc6255';
+    const ok = prod >= 0.3, line = ok ? green : red;
+    const T = (x, y, s, a = {}) => `<text x="${x}" y="${y}" text-anchor="${a.anchor || 'middle'}" fill="${a.c || '#e6ebf2'}" font-size="${a.size || 15}" font-family="var(--font-ui)"${a.op ? ` opacity="${a.op}"` : ''}>${s}</text>`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Forget gate ${f.toFixed(2)} at each of ${STEPS} steps from cat to sat: ${f.toFixed(2)} to the ${STEPS} is ${prod.toFixed(2)}.">`;
+    s += `<rect x="${W / 2 - 230}" y="14" width="460" height="40" rx="8" fill="#0f1a2e" stroke="${keep ? green : red}" stroke-width="1.5"/>`;
+    s += T(W / 2, 40, keep ? 'memory matters → f close to 1 (keep)' : 'f well below 1 → the memory fades', { c: keep ? green : red, size: 17 });
+    s += T(W / 2, 88, 'carries: the subject is a cat', { c: amber, size: 15 });
+    // Carry line: its opacity follows how much of the memory is left at each step.
+    for (let k = FROM; k < TO; k++) {
+      const left = Math.pow(f, k - FROM), next = Math.pow(f, k - FROM + 1);
+      s += `<line x1="${cx(k)}" y1="140" x2="${cx(k + 1)}" y2="140" stroke="${amber}" stroke-width="6" opacity="${Math.max(0.12, (left + next) / 2)}"/>`;
+      s += T((cx(k) + cx(k + 1)) / 2, 124, f.toFixed(2), { c: green, size: 13 });
+    }
+    s += T(cx(TO) + 4, 165, `${Math.round(prod * 100)}% left`, { c: amber, size: 12, anchor: 'middle' });
+    WORDS.forEach((w, k) => {
+      const hot = k === FROM || k === TO;
+      s += `<rect x="${cx(k) - bw / 2}" y="190" width="${bw}" height="40" rx="8" fill="#0f1a2e" stroke="${hot ? amber : blue}" stroke-width="1.5"/>`;
+      s += T(cx(k), 216, w, { c: hot ? amber : blue, size: 16 });
+    });
+    // Gradient flowing back from "sat" to "cat".
+    s += `<defs><marker id="gh" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="${line}"/></marker></defs>`;
+    s += `<line x1="${cx(TO)}" y1="262" x2="${cx(FROM) + 8}" y2="262" stroke="${line}" stroke-width="4" marker-start="" marker-end="url(#gh)"/>`;
+    s += `<text x="${W / 2}" y="304" text-anchor="middle" fill="${line}" font-size="18" font-family="var(--font-ui)">${f.toFixed(2)}<tspan dy="-8" font-size="12">${STEPS}</tspan><tspan dy="8"> ≈ ${prod < 0.01 ? prod.toFixed(3) : prod.toFixed(2)}: ${ok ? 'the cat → sat link can be learned' : 'too little gradient reaches “cat”'}</tspan></text>`;
+    document.getElementById('carry').innerHTML = s + '</svg>';
+    document.getElementById('fout').textContent = f.toFixed(2);
+  }
+  const slider = document.getElementById('fval');
+  slider.addEventListener('input', () => draw(Number(slider.value)));
+  draw(0.95);
 });
 </script>
 </body>
