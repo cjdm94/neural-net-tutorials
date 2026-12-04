@@ -229,6 +229,10 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
 .dk-notes b { color: var(--fg); }
 .dk-notes > div { transition: opacity 0.6s; }
 .fly { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: center; box-shadow: 0 3px 8px rgba(24,32,44,0.25); z-index: 5; }
+/* the popover on a clicked node, offering to replay the step that sent its gradient in */
+.nodepop { position: absolute; z-index: 6; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 6px 20px rgba(24,32,44,0.18); padding: 6px 8px; font-size: 13px; white-space: nowrap; }
+.nodepop .np-lab { font-family: var(--font-math); font-size: 16px; }
+.nodepop .np-note { color: var(--muted); }
 /* the banner naming the gradient pathway being animated */
 .pathway { position: absolute; left: 12px; bottom: calc(var(--dock-h, 0px) + 12px); max-width: min(760px, calc(100% - 230px)); background: rgba(255,255,255,0.97); border: 1px solid var(--rule); border-left: 5px solid var(--h-1); border-radius: 10px; box-shadow: 0 8px 28px rgba(24,32,44,0.16); padding: 10px 14px 11px; opacity: 0; transform: translateY(8px); transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
 .pathway.on { opacity: 1; transform: none; }
@@ -300,6 +304,7 @@ kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--ru
       <div class="float tl"><div class="skey" aria-hidden="true"><span><i style="background:var(--s-val);border-color:var(--line)"></i>value</span><span><i style="background:var(--s-grad);border-color:var(--line)"></i>grad</span><span class="fams"><i style="background:var(--wh-1)"></i><i style="background:var(--wh-2)"></i><i style="background:var(--wh-3)"></i>W<sub>hg</sub> <i style="background:var(--h-1)"></i><i style="background:var(--h-2)"></i><i style="background:var(--h-3)"></i>h <i style="background:var(--b-1)"></i><i style="background:var(--b-2)"></i><i style="background:var(--b-3)"></i>W<sub>hg</sub>&#xb7;h <i style="background:var(--c-1)"></i><i style="background:var(--c-2)"></i><i style="background:var(--c-3)"></i>c &#xb7; label, grad, value</span></div></div>
       <div class="float tr"><button type="button" class="btn" id="pauseAnim" title="Freeze the animation in place (P)">&#x275a;&#x275a; Pause</button><button type="button" class="btn" id="playAll" title="Set every remaining gradient in turn (Space)"></button><button type="button" class="btn" id="replayLast" title="Undo the last gradient and play it again (R)">&#x21ba; Replay</button><button type="button" class="btn" id="resetAll" title="Clear every gradient">Reset</button><button type="button" class="btn primary" id="goNext" title="Pan to the next node and set its gradient (N)"></button></div>
       <div class="dock" id="dock" hidden></div>
+      <div class="nodepop" id="nodePop" hidden><span class="np-lab" id="npLab"></span><button type="button" class="btn primary" id="npGo">&#x25b6; Show gradient flow</button><span class="np-note" id="npNote"></span></div>
       <div id="flyLayer"></div>
       <div class="pathway" id="pathway" role="status" aria-live="polite"><div class="pw-title" id="pwTitle"></div><div class="pw-sub" id="pwSub"></div><div class="pw-eq" id="pwEq"></div></div>
       <div class="float br">
@@ -924,14 +929,14 @@ function fit(animate) {
   Object.assign(view, { k, tx, ty }); applyView(); return Promise.resolve();
 }
 stage.addEventListener('wheel', e => {
-  e.preventDefault(); stopAnim();
+  e.preventDefault(); stopAnim(); hidePop();
   const r = svg.getBoundingClientRect();
   if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0025) * (e.ctrlKey && !e.metaKey ? 4 : 1)));
   else { const m = e.deltaMode ? 16 : 1; view.tx -= e.deltaX * m; view.ty -= e.deltaY * m; applyView(); }
 }, { passive: false });
 const pts = new Map(); let drag = null, pinch = null;
 svg.addEventListener('pointerdown', e => {
-  stopAnim();
+  stopAnim(); hidePop();
   svg.setPointerCapture(e.pointerId);
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pts.size === 1) drag = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty, moved: false, target: e.target };
@@ -965,7 +970,7 @@ const endPtr = e => {
     const j = drag.target.closest && drag.target.closest('[data-jump]');
     const el = drag.target.closest && drag.target.closest('[data-id]');
     if (j) { const id = j.dataset.jump; if (G.N[id].kind !== 'op') select(id); goTo(id, Math.max(view.k, 1), true); }
-    else if (el) select(el.dataset.id);
+    else if (el) { select(el.dataset.id); openPop(el.dataset.id); }
   }
   if (pts.size < 2) pinch = null;
   if (pts.size === 0) { drag = null; stage.classList.remove('dragging'); }
@@ -1416,10 +1421,41 @@ async function wUpdate(alive) {
   }));
 }
 
+/* ---------- click a node: replay the step that sent its gradient in ---------- */
+const nodePop = $('#nodePop');
+const hidePop = () => { nodePop.hidden = true; };
+let popId = null;
+function openPop(id) {
+  const n = G.N[id]; if (!n || n.kind === 'op') return;
+  popId = id;
+  const can = n.needs && dn(id) && !(n.p1na && !P2());
+  const note = !n.needs ? 'no gradient needed' : n.p1na && !P2() ? 'highway cut in this phase' : !dn(id) ? 'gradient not set yet' : busy ? 'wait for the current animation' : '';
+  $('#npLab').innerHTML = H(n.sym || n.label);
+  $('#npGo').hidden = !can; $('#npGo').disabled = busy;
+  $('#npNote').textContent = note; $('#npNote').hidden = !note;
+  nodePop.style.left = (view.tx + n.x * view.k) + 'px';
+  nodePop.style.top = (view.ty + nTop(n) * view.k - 10) + 'px';
+  nodePop.hidden = false;
+}
+$('#npGo').onclick = () => { hidePop(); replayNode(popId); };
+// Clear the node's gradient in the current phase and set it again with its animation (and its pathway banner, if it has one).
+async function replayNode(id) {
+  if (busy || !G.N[id]) return;
+  stopPlay();
+  const key = (P2() ? '2:' : '') + id;
+  if (!done[key]) return;
+  delete done[key];
+  busy = true; updateButtons();
+  const gen = G, ep = epoch, alive = () => G === gen && epoch === ep;
+  await stepOne(key, alive);
+  if (!alive()) return;
+  busy = false; boost = 1; done[key] = true; renderAll();
+}
+
 function startPlay() { if (!cur()) reset(); playing = true; updateButtons(); setNext(); }
 function stopPlay() { playing = false; updateButtons(); }
 let epoch = 0; // bumped by Reset so an animation in progress knows to stop
-function reset() { hidePathway(); setPaused(false); stopPlay(); epoch++; busy = false; done = {}; sel = cur(); renderAll(); goTo(sel); }
+function reset() { hidePop(); hidePathway(); setPaused(false); stopPlay(); epoch++; busy = false; done = {}; sel = cur(); renderAll(); goTo(sel); }
 $('#goNext').onclick = () => { stopPlay(); setNext(); };
 $('#playAll').onclick = () => playing ? stopPlay() : startPlay();
 $('#resetAll').onclick = () => reset();
@@ -1519,7 +1555,7 @@ $('#segMode').addEventListener('click', e => { const b = e.target.closest('butto
 $('#reseed').onclick = () => setCfg({ seed: (cfg.seed || 1) + 1 });
 
 function rebuild() {
-  hidePathway(); setPaused(false); epoch++; done = {}; busy = false; G = build(cfg); sel = cur(); save(); renderAll();
+  hidePop(); hidePathway(); setPaused(false); epoch++; done = {}; busy = false; G = build(cfg); sel = cur(); save(); renderAll();
   fit(false);
   if (view.k < 0.45) goTo(sel, 0.85);
 }
@@ -1528,6 +1564,7 @@ function rebuild() {
 function renderAll() { renderGraph(); renderDock(); updateButtons(); }
 document.addEventListener('keydown', e => {
   if (!$('#modal').hidden) { if (e.key === 'Escape') closeExplain(); return; }
+  if (e.key === 'Escape') hidePop();
   if (e.target.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'n' || e.key === 'N') $('#goNext').click();
   else if (e.key === 'r' || e.key === 'R') replayLast();
