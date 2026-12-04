@@ -1,0 +1,1447 @@
+<title>RNN Vanishing Gradients</title>
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,600&display=swap">
+<style>
+/* Layout: same unrolled graph and whiteboard as BPTT by hand, but every node carries a value strip and a grad strip, and a button sets the next gradient for you, panning to that node and animating the gradient flowing in. Presets switch between an exploding and a vanishing network. Light-only. */
+:root {
+  --bg: #f5f7fa;
+  --panel: #ffffff;
+  --panel-2: #eef1f5;
+  --stage: #fcfdfe;
+  --rule: #d8dee7;
+  --fg: #18202c;
+  --muted: #5c6878;
+  --faint: #aab3c0;
+  --fwd: #0a7ea4;      /* forward values */
+  --bwd: #d4382b;      /* gradients */
+  --cur: #b07400;      /* the node you're working on */
+  --ok: #3d8a2e;
+  --n-wx: #9aa6b8; --t-wx: var(--fg);   /* W_xh: uncoloured */
+  --t-x: var(--fg);                     /* inputs: uncoloured */
+  /* three node families, each one hue in three shades: label (darkest), grad (middle), value (lightest) */
+  --wh-1: #9f1d12; --wh-2: #e8634f; --wh-3: #fbd3cc;   /* W_hh copies */
+  --h-1:  #1e6b2a; --h-2:  #5cb85f; --h-3:  #d3efd2;   /* hidden states */
+  --b-1:  #1d4f99; --b-2:  #5b95e0; --b-3:  #d4e5fa;   /* W_hh*h_n */
+  --line: #111111;                                     /* arrows and node borders */
+  --n-wh: var(--wh-1); --t-wh: var(--wh-1);
+  --n-h: var(--h-1);   --t-h: var(--h-1);
+  --n-wy: #9aa6b8; --t-wy: var(--fg);   /* W_hy: uncoloured */
+  --n-box: #f0f3f7; --n-box-ink: #18202c;
+  --s-val: #eef1f5;    /* value strip (uncoloured nodes) */
+  --s-grad: #fff3c4;   /* grad strip */
+  --g-line: #e0a800;   /* grad strip outline */
+  --g-ink: #6e4e00;    /* grad strip text */
+  --font-math: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+html, body { min-height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--cur); outline-offset: 2px; }
+sub, sup { font-size: 0.72em; line-height: 0; }
+
+.wrap {
+  max-width: 1500px; margin: 0 auto;
+  padding-block: 12px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 12px;
+}
+.top { display: flex; align-items: baseline; gap: 8px 20px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.brand { font-family: var(--font-math); font-size: 24px; font-weight: 600; margin: 0; }
+.brand i { color: var(--bwd); font-weight: 400; }
+.hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+kbd { font-family: var(--font-code); font-size: 11px; border: 1px solid var(--rule); border-radius: 4px; padding: 1px 5px; }
+
+/* knobs */
+.knobs { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 14px; }
+.knob { display: grid; grid-template-columns: auto 3.4em; grid-template-rows: auto auto; gap: 2px 8px; font-size: 12px; color: var(--muted); }
+.knob span { font-family: var(--font-math); font-style: italic; font-size: 15px; color: var(--fg); }
+.knob output { font-family: var(--font-code); font-size: 12px; color: var(--fg); text-align: right; font-variant-numeric: tabular-nums; }
+.knob input { grid-column: 1 / -1; width: 140px; accent-color: var(--fwd); }
+.knob.wh input { accent-color: var(--n-wh); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.seg button { background: transparent; border: 0; padding: 5px 12px; cursor: pointer; font-size: 13px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 -2px 0 var(--fwd); }
+.seg.mode button { padding: 6px 16px; font-size: 14px; font-weight: 500; }
+.seg.mode button[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--bwd); }
+.grp { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.btn { background: var(--panel-2); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn.primary { border-color: var(--cur); color: var(--cur); }
+
+/* stage */
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.stage {
+  position: relative; height: clamp(420px, 66vh, 800px); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden;
+  background-color: var(--stage);
+  background-image: radial-gradient(circle, rgba(92,104,120,0.22) 1px, transparent 1.3px);
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+}
+.stage.dragging { cursor: grabbing; }
+.stage.nodots { background-image: none; }
+#svg { display: block; width: 100%; height: 100%; }
+.float { position: absolute; display: flex; gap: 6px; align-items: center; }
+.float.tr { top: 10px; right: 10px; display: flex; gap: 6px; }
+.float.tl { top: 10px; left: 10px; }
+.float.br { bottom: 10px; right: 10px; }
+.float .btn { background: rgba(255,255,255,0.94); backdrop-filter: blur(4px); }
+#goNext { font-weight: 500; font-size: 14px; padding: 8px 14px; }
+#goNext .tgt { font-family: var(--font-math); font-style: italic; font-size: 16px; }
+#zoomPct { font-family: var(--font-code); font-size: 12px; min-width: 3.6em; text-align: center; color: var(--muted); }
+.skey { display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,0.92); border: 1px solid var(--rule); border-radius: 8px; padding: 5px 9px; }
+.skey .fams i { margin-right: 0; border-color: var(--line); width: 9px; border-radius: 0; }
+.skey .fams i + i { border-left: 0; }
+.skey .fams i:nth-of-type(3n) { margin-right: 4px; }
+.skey .fams i:nth-of-type(3n+1):not(:first-of-type) { margin-left: 8px; }
+.skey i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid; }
+
+
+/* svg graph */
+.cap { font-family: var(--font-ui); font-size: 13px; letter-spacing: 0.14em; fill: var(--muted); text-anchor: middle; }
+.band { fill: rgba(24,32,44,0.025); }
+.edge { fill: none; stroke: var(--line); stroke-width: 1.4; }
+.edge.flow { stroke: var(--line); }
+.op ellipse { fill: var(--stage); stroke: var(--line); stroke-width: 1.4; }
+.op text { font-family: var(--font-code); font-size: 13px; fill: var(--fg); text-anchor: middle; dominant-baseline: central; }
+.node { cursor: pointer; }
+.node .body { stroke-width: 1.2; stroke: var(--line) !important; }
+.node .lab { font-family: var(--font-ui); font-size: 14px; font-weight: 500; text-anchor: middle; dominant-baseline: central; }
+.node .tag { font-family: var(--font-math); font-style: italic; font-size: 15px; fill: var(--muted); }
+.k-wx .body, .k-x .body, .k-L .body, .k-wy .body { fill: var(--n-box); stroke: #9aa6b8; } .k-wx text.lab, .k-x text.lab, .k-L text.lab, .k-wy text.lab { fill: var(--n-box-ink); }
+.k-box .body { fill: var(--n-box); } .k-box text.lab { fill: var(--n-box-ink); }
+.fam-wh .body { fill: var(--wh-1); } .fam-h .body { fill: var(--h-1); } .fam-b .body { fill: var(--b-1); }
+.fam-wh text.lab, .fam-h text.lab, .fam-b text.lab { fill: #ffffff; }
+.fam-wh .strip.g rect { fill: var(--wh-2); } .fam-h .strip.g rect { fill: var(--h-2); } .fam-b .strip.g rect { fill: var(--b-2); }
+.fam-wh .strip.v rect { fill: var(--wh-3); } .fam-h .strip.v rect { fill: var(--h-3); } .fam-b .strip.v rect { fill: var(--b-3); }
+.fam-wh .strip.g text, .fam-h .strip.g text, .fam-b .strip.g text, .fam-wh .strip.g text .k, .fam-h .strip.g text .k, .fam-b .strip.g text .k, .fam-wh .strip.g text .n, .fam-h .strip.g text .n, .fam-b .strip.g text .n { fill: #111111; }
+.k-sum .body { fill: var(--n-box); stroke: var(--fg); stroke-width: 1.2; stroke-dasharray: 5 3; } .k-sum text.lab { fill: var(--fg); }
+.node .ring { fill: none; stroke: var(--cur); stroke-width: 2.5; }
+.node.sel .ring { animation: ring 1.6s ease-in-out infinite; }
+@keyframes ring { 0%,100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.35; } }
+.strip rect { stroke-width: 1; stroke: var(--line); }
+.strip text { font-family: var(--font-code); font-size: 11px; fill: var(--fg); text-anchor: middle; dominant-baseline: central; }
+.strip text .k { fill: var(--muted); }
+.strip.v rect { fill: var(--s-val); }
+.strip.g rect { fill: var(--s-grad); }
+.strip.g text .n { fill: var(--g-ink); font-weight: 500; }
+.strip.unk rect { fill: var(--stage); stroke-dasharray: 3 2; }
+.strip.unk text, .strip.unk text .k { fill: var(--faint); }
+.strip.next rect { fill: var(--stage); stroke: var(--cur); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.strip.next text, .strip.next text .k { fill: var(--cur); }
+.strip.na text, .strip.na text .k { fill: var(--faint); }
+.strip.na rect { fill: var(--stage); }
+.pulse { fill: var(--bwd); }
+/* explanation modal */
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(24,32,44,0.35); display: grid; place-items: center; padding: 16px; }
+.modal-card { position: relative; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 20px 60px rgba(24,32,44,0.25); width: min(620px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 22px 24px 20px; }
+.modal-x { position: absolute; top: 10px; right: 12px; background: none; border: 0; font-size: 26px; line-height: 1; color: var(--muted); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.modal-x:hover { background: var(--panel-2); color: var(--fg); }
+.modal h2 { margin: 0 0 4px; font-family: var(--font-math); font-size: 26px; font-weight: 600; }
+.modal .kicker { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.modal p { margin: 10px 0; font-size: 15px; line-height: 1.6; color: #2a3340; }
+.modal .eqs { display: block; margin: 14px 0; padding: 12px 14px; background: var(--panel-2); border-radius: 8px; border: 0; min-height: 0; font-family: var(--font-math); font-size: 19px; line-height: 1.7; }
+.modal .here { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.modal .num { font-family: var(--font-code); font-size: 14px; }
+.modal .c-h { color: var(--h-1); } .modal .c-b { color: var(--b-1); } .modal .c-w { color: var(--wh-1); } .modal .c-n { color: var(--fg); }
+.col { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.stepf { font-family: var(--font-math); font-size: 24px; text-anchor: middle; fill: var(--muted); }
+.stepf.vals { font-family: var(--font-code); font-size: 17px; }
+.stepf .fp { cursor: pointer; }
+.stepf .fp:hover { text-decoration: underline; text-underline-offset: 4px; }
+.fwd-hd { font-family: var(--font-ui); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; fill: var(--fwd); }
+/* calculation boxes under the hidden states, and the numbers that fly into them */
+.hc { cursor: pointer; }
+.hc-box { fill: #ffffff; stroke: var(--rule); stroke-width: 1; }
+.hc-pill rect { stroke-width: 1; stroke: var(--line) !important; }
+.hc-pill text, .hc-op { font-family: var(--font-code); font-size: 13px; text-anchor: middle; dominant-baseline: central; }
+.hc-pill.g rect { fill: var(--s-grad); } .hc-pill.g text { fill: var(--g-ink); font-weight: 500; }
+.hc-pill.v rect { fill: var(--s-val); } .hc-pill.v text { fill: var(--fg); }
+.hc-pill.g.fam-wh rect { fill: var(--wh-2); } .hc-pill.g.fam-h rect { fill: var(--h-2); } .hc-pill.g.fam-b rect { fill: var(--b-2); }
+.hc-pill.v.fam-wh rect { fill: var(--wh-3); } .hc-pill.v.fam-h rect { fill: var(--h-3); } .hc-pill.v.fam-b rect { fill: var(--b-3); }
+.hc-pill.fam-wh text, .hc-pill.fam-h text, .hc-pill.fam-b text { fill: #111111; }
+.hc-pill.flying rect { filter: drop-shadow(0 3px 6px rgba(24,32,44,0.25)); }
+.hc-op { fill: var(--muted); }
+.hc-title { font-family: var(--font-ui); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; fill: var(--muted); }
+.fin-lab { font-family: var(--font-math); font-size: 17px; text-anchor: middle; fill: var(--muted); }
+.fin-row { font-family: var(--font-math); font-size: 21px; fill: var(--muted); }
+.fin-fly { filter: drop-shadow(0 3px 6px rgba(24,32,44,0.25)); }
+.fin-hd { font-family: var(--font-ui); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; fill: var(--h-1); }
+.fin-note { font-family: var(--font-ui); font-size: 14px; fill: #2a3340; }
+.fin-note .b { font-weight: 600; fill: var(--fg); }
+.fin-final { fill: var(--h-3); stroke: var(--line); stroke-width: 1; }
+.hc-lab { font-family: var(--font-ui); font-size: 11px; fill: var(--muted); text-anchor: middle; }
+/* the input branch, and the W_hh copy once its h is set, sit back at half opacity */
+.dim { opacity: 0.5; }
+.hc[data-explain] { cursor: help; }
+.hc[data-explain]:hover .hc-box { stroke: var(--line); stroke-width: 1.5; }
+.op.explain { cursor: help; }
+.op.explain:hover ellipse { stroke-width: 2.4; }
+.stepbox { fill: rgba(255,255,255,0.9); stroke: var(--rule); stroke-width: 1; }
+/* the route each h gradient takes back to its W_hh copy, and the row where the copies' gradients are summed */
+.route { fill: none; stroke: var(--wh-2); stroke-opacity: 0.38; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+.chan { stroke: var(--wh-1); stroke-width: 2; stroke-dasharray: 8 6; stroke-opacity: 0.5; }
+.fam-wh .strip.tot rect, .hc-pill.tot rect { fill: var(--wh-1); }
+.fam-wh .strip.tot text, .fam-wh .strip.tot text .k, .fam-wh .strip.tot text .n, .hc-pill.tot text { fill: #ffffff; font-weight: 500; }
+.fam-wh .strip.newv rect { stroke: var(--wh-1); stroke-width: 2.4; }
+.fam-wh .strip.newv text .n { font-weight: 600; }
+.row-track { fill: var(--panel-2); stroke: var(--rule); stroke-width: 0.5; }
+.row-bar { fill: var(--wh-2); }
+.row-hd { font-family: var(--font-ui); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; fill: var(--wh-1); }
+.row-op { font-family: var(--font-code); font-size: 18px; fill: var(--muted); text-anchor: middle; dominant-baseline: central; }
+.flash { fill: none; stroke: var(--wh-1); stroke-width: 3; }
+
+@media (max-width: 1000px) {
+  .hint { display: none; }
+}
+@media (max-width: 520px) {
+  .stage { height: 62vh; }
+  .knob input { width: 120px; }
+  #goNext .lbl { display: none; }
+  .float.tl { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node.sel .ring { animation: none; }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1 class="brand">One matrix, many copies: <i>where W<sub>hh</sub>'s gradient comes from</i></h1>
+    <span class="hint">Drag or scroll to pan &#xb7; pinch or <kbd>&#x2318;</kbd>/<kbd>Ctrl</kbd> + scroll to zoom &#xb7; <kbd>N</kbd> set next gradient &#xb7; <kbd>Space</kbd> play &#xb7; <kbd>R</kbd> replay &#xb7; <kbd>P</kbd> pause &#xb7; <kbd>F</kbd> fit</span>
+  </header>
+
+  <section class="knobs" aria-label="Network settings">
+    <div class="grp">Regime<div class="seg mode" id="segMode"><button type="button" data-preset="explode">Exploding</button><button type="button" data-preset="vanish">Vanishing</button></div></div>
+    <label class="knob"><span>steps</span><output id="oT"></output><input type="range" id="kT" min="2" max="30" step="1"></label>
+    <label class="knob wh"><span>W<sub>hh</sub></span><output id="oWh"></output><input type="range" id="kWh" min="0" max="3" step="0.05"></label>
+    <label class="knob"><span>W<sub>xh</sub></span><output id="oWx"></output><input type="range" id="kWx" min="-2" max="2" step="0.05"></label>
+    <label class="knob"><span>W<sub>hy</sub></span><output id="oWy"></output><input type="range" id="kWy" min="-2" max="2" step="0.05"></label>
+    <div class="grp">Activation<div class="seg" id="segAct"><button type="button" data-v="tanh">tanh</button><button type="button" data-v="linear">none (linear)</button></div></div>
+    <div class="grp">Loss at<div class="seg" id="segLoss"><button type="button" data-v="all">every step</button><button type="button" data-v="last">last step only</button></div></div>
+    <button type="button" class="btn" id="reseed" title="New random inputs and targets">New inputs</button>
+  </section>
+
+  <div class="main">
+    <div class="col">
+    <div class="stage" id="stage">
+      <svg id="svg" role="img" aria-label="Unrolled RNN computational graph">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#111111"/></marker>
+          <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#111111"/></marker>
+          <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <g id="world"></g>
+      </svg>
+      <div class="float tl"><div class="skey" aria-hidden="true"><span><i style="background:var(--s-val);border-color:var(--line)"></i>value</span><span><i style="background:var(--s-grad);border-color:var(--line)"></i>grad</span><span class="fams"><i style="background:var(--wh-1)"></i><i style="background:var(--wh-2)"></i><i style="background:var(--wh-3)"></i>W<sub>hh</sub> <i style="background:var(--h-1)"></i><i style="background:var(--h-2)"></i><i style="background:var(--h-3)"></i>h <i style="background:var(--b-1)"></i><i style="background:var(--b-2)"></i><i style="background:var(--b-3)"></i>W<sub>hh</sub>&#xb7;h &#xb7; label, grad, value</span></div></div>
+      <div class="float tr"><button type="button" class="btn" id="pauseAnim" title="Freeze the animation in place (P)">&#x275a;&#x275a; Pause</button><button type="button" class="btn" id="playAll" title="Set every remaining gradient in turn (Space)"></button><button type="button" class="btn" id="replayLast" title="Undo the last gradient and play it again (R)">&#x21ba; Replay</button><button type="button" class="btn" id="resetAll" title="Clear every gradient">Reset</button><button type="button" class="btn primary" id="goNext" title="Pan to the next node and set its gradient (N)"></button></div>
+      <div class="float br">
+        <button type="button" class="btn" id="zOut" aria-label="Zoom out">&#x2212;</button>
+        <span id="zoomPct">100%</span>
+        <button type="button" class="btn" id="zIn" aria-label="Zoom in">+</button>
+        <button type="button" class="btn" id="zFit">Fit</button>
+      </div>
+    </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="modal" id="modal" hidden><div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><button type="button" class="modal-x" id="modalX" aria-label="Close">&#xd7;</button><div id="modalBody"></div></div></div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const BW = 800;
+const KEY = 'rnn-vanishing-gradients:v1';
+const PRESETS = {
+  explode: { T: 8, wx: 0.5, wh: 1.5, wy: 1.0, act: 'linear', loss: 'last' },
+  vanish: { T: 8, wx: 0.8, wh: 0.5, wy: 1.2, act: 'tanh', loss: 'last' },
+};
+const DEF = Object.assign({ seed: 1 }, PRESETS.explode);
+// node stack geometry: label box, then a value strip, then a grad strip
+const LBH = 30, SH = 18;
+const LR = 0.1; // learning rate for the W_hh update at the end
+const LD = 100; // the loss branch (W_hy, W_hy*h, L) sits this much lower, leaving room for the calculation box under each h
+
+/* ---------- utilities ---------- */
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } },
+  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} },
+};
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const r2 = v => Math.round(v * 100) / 100;
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function fmt(v) {
+  if (v === 0) return '0';
+  if (!isFinite(v)) return String(v);
+  const a = Math.abs(v);
+  let s;
+  if (a < 1e-3 || a >= 1e4) {
+    let [m, e] = v.toExponential(2).split('e');
+    m = m.replace(/\.?0+$/, '');
+    s = m + 'e' + (e[0] === '+' ? e.slice(1) : e);
+  } else s = String(parseFloat(v.toPrecision(3)));
+  return s.replace(/-/g, '\u2212');
+}
+function parts(s) {
+  const out = []; let i = 0, buf = '';
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '_' || c === '^') {
+      if (buf) { out.push({ t: buf }); buf = ''; }
+      i++; let tok = '';
+      if (s[i] === '{') { i++; while (i < s.length && s[i] !== '}') tok += s[i++]; i++; }
+      else while (i < s.length && /[A-Za-z0-9]/.test(s[i])) tok += s[i++];
+      out.push({ t: tok, k: c === '_' ? 'sub' : 'sup' });
+    } else { buf += c; i++; }
+  }
+  if (buf) out.push({ t: buf });
+  return out;
+}
+const H = s => parts(s).map(p => p.k ? `<${p.k}>${esc(p.t)}</${p.k}>` : esc(p.t)).join('');
+const S = s => parts(s).map(p => p.k === 'sub' ? `<tspan baseline-shift="sub" font-size="72%">${esc(p.t)}</tspan>`
+  : p.k === 'sup' ? `<tspan baseline-shift="super" font-size="72%">${esc(p.t)}</tspan>` : `<tspan>${esc(p.t)}</tspan>`).join('');
+const lg = m => Math.log10(Math.max(Math.abs(m), 1e-300));
+
+/* ---------- the graph (same structure as BPTT by hand) ---------- */
+function build(c) {
+  const rng = mulberry32(c.seed * 9973 + 7);
+  const T = c.T, wx = c.wx, wh = c.wh, wy = c.wy, tanh = c.act === 'tanh';
+  const act = s => tanh ? Math.tanh(s) : s;
+  const xs = [], ys = [];
+  for (let t = 0; t < T; t++) { xs.push(r2(rng() * 2 - 1)); ys.push(r2(rng() * 1.6 - 0.8)); }
+  const h = [r2(rng() * 0.6 - 0.3)], A = [], B = [], Sv = [], YH = [], Lv = [];
+  const hasL = t => c.loss === 'all' || t === T - 1;
+  for (let t = 0; t < T; t++) {
+    A[t] = wx * xs[t]; B[t] = wh * h[t]; Sv[t] = A[t] + B[t]; h[t + 1] = act(Sv[t]);
+    if (hasL(t)) { YH[t] = wy * h[t + 1]; Lv[t] = 0.5 * (YH[t] - ys[t]) ** 2; }
+  }
+  const N = {}, E = [], order = [];
+  const V = o => {
+    o.needs = o.needs !== false; o.feeds = o.feeds || [];
+    o.w = o.w || (o.kind === 'box' ? 124 : 100);
+    o.sh = LBH + SH * (o.needs ? 2 : 1) + (o.kind === 'x' ? SH : 0); // x shows "grad: not needed"
+    N[o.id] = o; return o;
+  };
+  const OP = (id, txt, x, y, r) => { N[id] = { id, kind: 'op', txt, x, y, r: r || 22, needs: false, feeds: [] }; };
+  const L = (a, b) => E.push({ a, b });
+  const nm = tanh ? 'tanh' : 'id';
+  for (let t = 0; t < T; t++) {
+    const X = t * BW, hp = t + 1;
+    V({ id: 'wx' + t, kind: 'wx', label: 'W_xh', sym: `W_xh^{(${t})}`, x: X, y: -185, val: wx, t, desc: `copy of W_xh used at step ${t}`,
+      feeds: [{ c: 'a' + t, fs: `x_${t}`, fid: 'x' + t, fv: xs[t], fn: fmt(xs[t]) }] });
+    V({ id: 'x' + t, kind: 'x', label: `x_${t}`, sym: `x_${t}`, x: X, y: -88, val: xs[t], needs: false, t, desc: `input at step ${t}` });
+    V({ id: 'wh' + t, kind: 'wh', label: 'W_hh', sym: `W_hh^{(${t})}`, x: X, y: 12, val: wh, t, desc: `copy of W_hh used at step ${t}`,
+      feeds: [{ c: 'b' + t, fs: `h_${t}`, fid: 'h' + t, fv: h[t], fn: fmt(h[t]) }] });
+    if (t === 0) V({ id: 'h0', kind: 'h', label: 'h_0', sym: 'h_0', x: 0, y: 115, val: h[0], t: -1, desc: 'initial hidden state',
+      feeds: [{ c: 'b0', fs: 'W_hh', fid: 'wh0', fv: wh, fn: fmt(wh) }] });
+    OP('mx' + t, '\u00d7', X + 150, -135); L('wx' + t, 'mx' + t); L('x' + t, 'mx' + t);
+    V({ id: 'a' + t, kind: 'box', label: `W_xh\u00b7x_${t}`, sym: `a_${t}`, x: X + 275, y: -150, val: A[t], t, desc: `a_${t} = W_xh \u00b7 x_${t}`,
+      feeds: [{ c: 's' + t, fs: '1', fv: 1 }] }); L('mx' + t, 'a' + t);
+    OP('mh' + t, '\u00d7', X + 150, 75); L('wh' + t, 'mh' + t); L('h' + t, 'mh' + t);
+    V({ id: 'b' + t, kind: 'box', label: `W_hh\u00b7h_${t}`, sym: `b_${t}`, x: X + 275, y: 60, val: B[t], t, desc: `b_${t} = W_hh \u00b7 h_${t}`,
+      feeds: [{ c: 's' + t, fs: '1', fv: 1 }] }); L('mh' + t, 'b' + t);
+    OP('ad' + t, '+', X + 410, -25); L('a' + t, 'ad' + t); L('b' + t, 'ad' + t);
+    V({ id: 's' + t, kind: 'box', w: 178, label: `W_xh\u00b7x_${t} + W_hh\u00b7h_${t}`, sym: `s_${t}`, x: X + 550, y: -45, val: Sv[t], t, desc: `s_${t} = a_${t} + b_${t}`,
+      feeds: [tanh ? { c: 'h' + hp, fs: `(1 \u2212 h_${hp}\u00b2)`, fid: 'h' + hp, fv: 1 - h[hp] ** 2, fn: `(1 \u2212 (${fmt(h[hp])})^2)` } : { c: 'h' + hp, fs: '1', fv: 1 }] });
+    L('ad' + t, 's' + t);
+    OP('ac' + t, nm, X + 690, -25, 26); L('s' + t, 'ac' + t);
+    const hf = [];
+    if (hasL(t)) hf.push({ c: 'yh' + t, fs: 'W_hy', fid: 'wy' + t, fv: wy, fn: fmt(wy) });
+    if (t + 1 < T) hf.push({ c: 'b' + hp, fs: 'W_hh', fid: 'wh' + hp, fv: wh, fn: fmt(wh) });
+    V({ id: 'h' + hp, kind: 'h', label: `h_${hp}`, sym: `h_${hp}`, x: X + BW, y: 115, val: h[hp], t, desc: `h_${hp} = ${nm}(s_${t})`, feeds: hf });
+    L('ac' + t, 'h' + hp);
+    if (hasL(t)) {
+      const XL = X + BW;
+      V({ id: 'wy' + t, kind: 'wy', label: 'W_hy', sym: `W_hy^{(${t})}`, x: XL, y: 250 + LD, val: wy, t, desc: `copy of W_hy used at step ${t}`,
+        feeds: [{ c: 'yh' + t, fs: `h_${hp}`, fid: 'h' + hp, fv: h[hp], fn: fmt(h[hp]) }] });
+      OP('my' + t, '\u00d7', XL + 150, 205 + LD); L('h' + hp, 'my' + t); L('wy' + t, 'my' + t);
+      V({ id: 'yh' + t, kind: 'box', label: `W_hy\u00b7h_${hp}`, sym: `\u0177_${t}`, x: XL + 275, y: 190 + LD, val: YH[t], t, desc: `\u0177_${t} = W_hy \u00b7 h_${hp}`,
+        feeds: [{ c: 'L' + t, fs: `(\u0177_${t} \u2212 y_${t})`, fid: 'yh' + t, fv: YH[t] - ys[t], fn: `(${fmt(YH[t])} \u2212 ${fmt(ys[t])})` }] });
+      L('my' + t, 'yh' + t);
+      OP('lo' + t, '\u00bd(\u00b7\u2212y)\u00b2', XL + 410, 205 + LD, 40); L('yh' + t, 'lo' + t);
+      V({ id: 'L' + t, kind: 'L', label: `L_${t}`, sym: `L_${t}`, x: XL + 550, y: 190 + LD, val: Lv[t], t, tag: `y_${t} = ${fmt(ys[t])}`,
+        desc: `L_${t} = \u00bd(\u0177_${t} \u2212 y_${t})\u00b2`, konst: 1 });
+      L('lo' + t, 'L' + t);
+    }
+  }
+  // Each shared matrix's gradient is the sum over its per-step copies. Not shown as graph nodes.
+  const steps = [...Array(T).keys()];
+  const S = {
+    wx: { sym: 'W_xh', copies: steps.map(t => 'wx' + t) },
+    wh: { sym: 'W_hh', copies: steps.map(t => 'wh' + t) },
+    wy: { sym: 'W_hy', copies: steps.filter(hasL).map(t => 'wy' + t) },
+  };
+  // Backprop order: follow the recurrent path first (h_{t+1} -> s_t -> W_hh*h_t -> h_t),
+  // then the side branches of that step (the W_hh copy, then W_xh*x_t -> W_xh copy). A step's own loss comes just before its h,
+  // since h_t needs the gradient from both.
+  const lossAt = t => hasL(t) ? ['L' + t, 'yh' + t, 'wy' + t] : [];
+  order.push(...lossAt(T - 1), 'h' + T);
+  for (let t = T - 1; t >= 0; t--) {
+    order.push('s' + t, 'b' + t, 'wh' + t); // the W_hh copy straight after W_hh*h_t: h_{t+1}'s gradient runs on into it
+    if (t >= 1) order.push(...lossAt(t - 1));
+    order.push('h' + t, 'a' + t, 'wx' + t); // then h_t, then the input branch
+  }
+  for (const id of order) {
+    const n = N[id];
+    n.g = n.konst != null ? n.konst : n.feeds.reduce((acc, f) => acc + N[f.c].g * f.fv, 0);
+  }
+  const r = steps.map(t => wh * (tanh ? 1 - h[t + 1] ** 2 : 1));
+  // the steps the user walks through: the gradients, plus (when it's exact) the derivation steps after each h_n
+  const deriv = !tanh && c.loss === 'last';
+  // the derivation steps come after every gradient is set: each h_n's formula and its substitution (h_0 first), then
+  // h_0's gradient expanded one step at a time back to h_T's, the W_hh's collected, and the numbers plugged in
+  const stepsList = [...order];
+  if (deriv) {
+    for (let n = 0; n < T; n++) stepsList.push('da' + n, 'db' + n);
+    for (let j = 0; j < (T > 1 ? T + 1 : 1); j++) stepsList.push('dc' + j);
+    stepsList.push('dn');
+  }
+  stepsList.push('wsum', 'wbc', 'wup');
+  const wTot = S.wh.copies.reduce((a, id) => a + N[id].g, 0);
+  return { N, E, order, steps: stepsList, deriv, T, h, xs, r, hasL, S, wTot, wNew: wh - LR * wTot };
+}
+
+/* ---------- state ---------- */
+let cfg = Object.assign({}, DEF, store.get());
+let G = build(cfg);
+let done = {}, sel = null, busy = false, playing = false, flash = null;
+const view = { k: 1, tx: 0, ty: 0 };
+const cur = () => G.steps.find(id => !done[id]) || null;
+const gsym = id => `\u2202L/\u2202${G.N[id].sym}`;
+const save = () => store.set(cfg);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- rendering the graph ---------- */
+const svg = $('#svg'), world = $('#world'), stage = $('#stage');
+// Nodes are anchored by the centre of their label box; the strips hang below it.
+const nTop = n => n.y - LBH / 2;
+function edgePt(n, dx, dy) {
+  const len = Math.hypot(dx, dy) || 1; const ux = dx / len, uy = dy / len;
+  if (n.kind === 'op') { const rx = n.r, ry = Math.min(n.r, 22); const t = 1 / Math.sqrt((ux / rx) ** 2 + (uy / ry) ** 2); return [n.x + ux * t, n.y + uy * t]; }
+  const cy = nTop(n) + n.sh / 2;
+  // re-aim from the stack's centre so edges meet the outline of the whole stack
+  const ddx = dx, ddy = dy + (n.y - cy), l2 = Math.hypot(ddx, ddy) || 1, vx = ddx / l2, vy = ddy / l2;
+  const t = Math.min(n.w / 2 / (Math.abs(vx) || 1e-9), n.sh / 2 / (Math.abs(vy) || 1e-9));
+  return [n.x + vx * t, cy + vy * t];
+}
+// W_hh copies, hidden states and W_hh*h_n each have their own hue; everything else is uncoloured.
+const famOf = id => { const k = G.N[id] && G.N[id].kind; return k === 'wh' || k === 'h' ? k : /^b\d+$/.test(id) ? 'b' : ''; };
+function strip(cls, w, y, k, v) {
+  return `<g class="strip ${cls}"><rect x="${-w / 2}" y="${y}" width="${w}" height="${SH}" rx="3"/><text y="${y + SH / 2 + 0.5}"><tspan class="k">${k}: </tspan><tspan class="n">${esc(v)}</tspan></text></g>`;
+}
+function nodeSvg(n) {
+  if (n.kind === 'op') return `<g class="op${isSide(n.id) ? ' dim' : ''}${/^ad\d+$/.test(n.id) ? ' explain" data-explain="add" data-eid="s' + n.id.slice(2) : ''}"><ellipse cx="${n.x}" cy="${n.y}" rx="${n.r}" ry="${Math.min(n.r, 22)}"/><text x="${n.x}" y="${n.y}">${esc(n.txt)}</text></g>`;
+  const hw = n.w / 2, top = -LBH / 2;
+  const isNext = n.id === cur();
+  const fam = famOf(n.id);
+  const exA = /^s\d+$/.test(n.id) ? ` data-explain="add" data-eid="${n.id}"` : '';
+  let s = `<g${exA} class="node k-${n.kind}${fam ? ' fam-' + fam : ''}${sel === n.id ? ' sel' : ''}${isSide(n.id) ? ' dim' : ''}" data-id="${n.id}" transform="translate(${n.x},${n.y})">`;
+  if (n.needs && done[n.id]) {
+    // glow sized by |gradient| so explosions swell and vanishing ones fade
+    const m = lg(n.g), sw = clamp(2 + 1.4 * (m + 1), 0, 16), op = clamp(0.25 + 0.12 * (m + 3), 0.06, 0.9);
+    if (sw > 0.3) s += `<rect x="${-hw - 3}" y="${top - 3}" width="${n.w + 6}" height="${n.sh + 6}" rx="7" fill="none" stroke="var(--line)" stroke-width="${sw.toFixed(2)}" stroke-opacity="${(op * 0.45).toFixed(2)}"${m > 1.5 ? ' filter="url(#glow)"' : ''}/>`;
+  }
+  if (sel === n.id || isNext) s += `<rect class="ring" x="${-hw - 7}" y="${top - 7}" width="${n.w + 14}" height="${n.sh + 14}" rx="9"/>`;
+  s += `<rect class="body" x="${-hw}" y="${top}" width="${n.w}" height="${LBH}" rx="4"/>`;
+  s += `<text class="lab" y="1">${S(n.label)}</text>`;
+  const isW = n.kind === 'wh';
+  s += isW && done.wup ? strip('v newv', n.w, top + LBH, 'value', fmt(G.wNew)) : strip('v', n.w, top + LBH, 'value', fmt(n.val));
+  if (n.kind === 'x') s += strip('na', n.w, top + LBH + SH, 'grad', 'not needed');
+  else if (isW && done.wbc) s += strip('tot', n.w, top + LBH + SH, 'grad', fmt(G.wTot));
+  else if (n.needs) {
+    const st = done[n.id] ? 'g' : isNext ? 'next' : 'unk';
+    s += strip(st, n.w, top + LBH + SH, 'grad', done[n.id] ? fmt(n.g) : '?');
+  }
+  if (n.kind === 'box') s += `<text class="tag" x="${-hw + 2}" y="${top - 7}">${S(n.sym)}</text>`;
+  if (n.tag) s += `<text class="tag" x="${-hw + 2}" y="${top - 7}">${S(n.tag)}</text>`;
+  return s + '</g>';
+}
+function edgeGeom(e) {
+  const a = G.N[e.a], b = G.N[e.b];
+  const [x1, y1] = edgePt(a, b.x - a.x, b.y - a.y), [x2, y2] = edgePt(b, a.x - b.x, a.y - b.y);
+  return [x1, y1, x2, y2];
+}
+// The forward-pass recurrence for one timestep, written above its band. Each part takes its node's colour and jumps to it on click.
+function stepFormula(t) {
+  const tanh = cfg.act === 'tanh', hp = t + 1, cx = t * BW + 345, y = FB_Y + 64;
+  const P = (id, txt, col) => `<tspan class="fp" data-jump="${id}" fill="${col}">${S(txt)}</tspan>`;
+  const O = txt => `<tspan>${esc(txt)}</tspan>`;
+  const C = { h: 'var(--t-h)', wx: 'var(--t-wx)', x: 'var(--t-x)', wh: 'var(--t-wh)', act: 'var(--fg)' };
+  const wrap = (inner, act) => tanh ? P('ac' + t, 'tanh', C.act) + O('(') + inner + O(')') : inner;
+  const sym = P('h' + hp, `h_${hp}`, C.h) + O(' = ') + wrap(
+    P('wx' + t, 'W_xh', C.wx) + O(' @ ') + P('x' + t, `x_${t}`, C.x) + O(' + ') + P('wh' + t, 'W_hh', C.wh) + O(' @ ') + P('h' + t, `h_${t}`, C.h));
+  const v = id => esc(fmt(G.N[id].val));
+  const vals = O('= ') + wrap(
+    P('wx' + t, v('wx' + t), C.wx) + O(' @ ') + P('x' + t, v('x' + t), C.x) + O(' + ') + P('wh' + t, v('wh' + t), C.wh) + O(' @ ') + P('h' + t, v('h' + t), C.h))
+    + O(' = ') + P('h' + hp, v('h' + hp), C.h);
+  return `<rect class="stepbox" x="${cx - 330}" y="${FB_Y}" width="660" height="${FB_H}" rx="10"/>` +
+    `<text class="fwd-hd" x="${cx - 312}" y="${FB_Y + 22}">FORWARD PASS \u00b7 STEP ${t}</text>` +
+    `<text class="stepf" x="${cx}" y="${y}">${sym}</text><text class="stepf vals" x="${cx}" y="${y + 38}">${vals}</text>`;
+}
+// Forward pass for the final loss: the prediction and the loss, in a box above that last section of the graph.
+function lossFormula(t) {
+  const hp = t + 1, cx = (t + 1) * BW + 345, y = FB_Y + 64, lx = cx - 165, rx = cx + 165;
+  const P = (id, txt, col) => `<tspan class="fp" data-jump="${id}" fill="${col}">${S(txt)}</tspan>`;
+  const O = txt => `<tspan>${esc(txt)}</tspan>`;
+  const C = { h: 'var(--t-h)', wy: 'var(--t-wy)', box: 'var(--fg)' };
+  const yh = G.N['yh' + t], yv = yh.val - yh.feeds[0].fv; // the target y_t
+  const v = id => esc(fmt(G.N[id].val));
+  const symY = P('yh' + t, `\u0177_${t}`, C.box) + O(' = ') + P('wy' + t, 'W_hy', C.wy) + O(' @ ') + P('h' + hp, `h_${hp}`, C.h);
+  const valY = O('= ') + P('wy' + t, v('wy' + t), C.wy) + O(' @ ') + P('h' + hp, v('h' + hp), C.h) + O(' = ') + P('yh' + t, v('yh' + t), C.box);
+  const symL = P('L' + t, `L_${t}`, C.box) + O(' = \u00bd(') + P('yh' + t, `\u0177_${t}`, C.box) + O(` \u2212 `) + P('L' + t, `y_${t}`, C.box) + O(')\u00b2');
+  const valL = O('= \u00bd(') + P('yh' + t, v('yh' + t), C.box) + O(' \u2212 ') + P('L' + t, esc(fmt(yv)), C.box) + O(')\u00b2 = ') + P('L' + t, v('L' + t), C.box);
+  return `<rect class="stepbox" x="${cx - 330}" y="${FB_Y}" width="660" height="${FB_H}" rx="10"/>` +
+    `<text class="fwd-hd" x="${cx - 312}" y="${FB_Y + 22}">FORWARD PASS \u00b7 PREDICTION &amp; LOSS</text>` +
+    `<text class="stepf" x="${lx}" y="${y}">${symY}</text><text class="stepf vals" x="${lx}" y="${y + 38}">${valY}</text>` +
+    `<text class="stepf" x="${rx}" y="${y}">${symL}</text><text class="stepf vals" x="${rx}" y="${y + 38}">${valL}</text>`;
+}
+// Forward-pass boxes sit above the graph, one per step; the shaded step bands run from them down to the bottom of the graph.
+const FB_Y = -416, FB_H = 108, G_BOTTOM = 330 + LD;
+/* ---------- the h-gradient sum, worked under each hidden state ---------- */
+// A hidden state's gradient is (gradient of each node it feeds) x (value of the weight it was multiplied by), summed.
+// Each number keeps the colour of the strip it was copied from, and has a label underneath saying what it is.
+const HC_FS = 13, HC_CW = HC_FS * 0.6, HC_PH = 20;
+const gradPt = id => { const n = G.N[id]; return [n.x, nTop(n) + LBH + SH * 1.5]; };
+const valPt = id => { const n = G.N[id]; return [n.x, nTop(n) + LBH + SH / 2]; };
+function hCalcLayout(id) {
+  const n = G.N[id], items = [];
+  // a slot is as wide as the wider of its pill and its label
+  const labW = lab => lab.replace(/[_{}]/g, '').length * 6.3 + 12;
+  const pill = (txt, kind, src, lab, from, res) => { const w = txt.length * HC_CW + 12; items.push({ txt, kind, src, lab, res, fam: famOf(from), w, sw: Math.max(w, labW(lab)) }); };
+  const op = txt => items.push({ txt, kind: 'op', w: txt.length * HC_CW, sw: txt.length * HC_CW });
+  // h_n grad on the left, then what it's made of: h_n grad = W_hh*h_n grad x W_hh value
+  pill(fmt(n.g), 'g', null, `${n.label} grad`, id, true);
+  op(' = ');
+  n.feeds.forEach((f, i) => {
+    if (i) op(' + ');
+    pill(fmt(G.N[f.c].g), 'g', gradPt(f.c), `${G.N[f.c].label} grad`, f.c);
+    op(' \u00d7 ');
+    pill((f.fn || fmt(f.fv)).replace(/\^2/g, '\u00b2'), 'v', valPt(f.fid), `${G.N[f.fid].label} value`, f.fid);
+  });
+  const W = items.reduce((a, it) => a + it.sw, 0), cy = nTop(n) + n.sh + 34;
+  // if this h also feeds a loss, its arrow runs down and to the right, so keep the box to the left of it
+  const toLoss = n.feeds.some(f => f.c.startsWith('yh'));
+  let x = toLoss ? n.x + 24 - W : n.x - W / 2;
+  items.forEach(it => { it.x = x + it.sw / 2; it.y = cy; x += it.sw; });
+  return { items, cx: x - W / 2, cy, W };
+}
+// With tanh, s_n's gradient is h_{n+1}'s gradient times tanh's slope, 1 - h_{n+1}^2, worked in a box under s_n:
+// h_{n+1}'s gradient and value are copied in from h_{n+1}, and the result goes up into s_n's grad strip.
+const isTanhS = id => /^s\d+$/.test(id) && G.N[id].feeds.length === 1 && G.N[id].feeds[0].fs !== '1';
+function sCalcLayout(id) {
+  const n = G.N[id], hid = n.feeds[0].c, h = G.N[hid], items = [];
+  const labW = lab => lab.replace(/[_{}]/g, '').length * 6.3 + 12;
+  const pill = (txt, kind, src, lab, from) => { const w = txt.length * HC_CW + 12; items.push({ txt, kind, src, lab, fam: famOf(from), w, sw: Math.max(w, labW(lab)) }); };
+  const op = txt => items.push({ txt, kind: 'op', w: txt.length * HC_CW, sw: txt.length * HC_CW });
+  pill(fmt(h.g), 'g', gradPt(hid), `${h.label} grad`, hid);
+  op(' \u00d7 (1 \u2212 (');
+  pill(fmt(h.val), 'v', valPt(hid), `${h.label} value`, hid);
+  op(')\u00b2) = ');
+  pill(fmt(n.g), 'g', null, `${n.sym} grad`, id);
+  items[items.length - 1].res = true;
+  const W = items.reduce((a, it) => a + it.sw, 0), cy = nTop(n) + n.sh + 34;
+  let x = n.x - W / 2;
+  items.forEach(it => { it.x = x + it.sw / 2; it.y = cy; x += it.sw; });
+  return { items, cx: n.x, cy, W };
+}
+// A W_hh copy's gradient, worked in a box under W_hh*h_t: W_hh^(t) grad = W_hh*h_t grad x h_t value.
+// The gradient comes in from the x op (where the route from h_{t+1} arrives), the value up from h_t.
+function wCalcLayout(id) {
+  const t = +id.slice(2), n = G.N[id], b = G.N['b' + t], h = G.N['h' + t], items = [];
+  const labW = lab => lab.replace(/[_{}^]/g, '').length * 6.3 + 12;
+  const pill = (txt, kind, src, lab, from, res) => { const w = txt.length * HC_CW + 12; items.push({ txt, kind, src, lab, res, fam: famOf(from), w, sw: Math.max(w, labW(lab)) }); };
+  const op = txt => items.push({ txt, kind: 'op', w: txt.length * HC_CW, sw: txt.length * HC_CW });
+  pill(fmt(n.g), 'g', null, `W_hh^{(${t})} grad`, id, true);
+  op(' = ');
+  pill(fmt(b.g), 'g', [G.N['mh' + t].x, G.N['mh' + t].y], `${b.label} grad`, 'b' + t);
+  op(' \u00d7 ');
+  pill(fmt(h.val), 'v', valPt('h' + t), `${h.label} value`, 'h' + t);
+  const W = items.reduce((a, it) => a + it.sw, 0), cy = nTop(b) + b.sh + 64;
+  let x = b.x + 55 - W / 2;
+  items.forEach(it => { it.x = x + it.sw / 2; it.y = cy; x += it.sw; });
+  return { items, cx: b.x + 55, cy, W };
+}
+const calcLayout = id => isTanhS(id) ? sCalcLayout(id) : /^wh\d+$/.test(id) ? wCalcLayout(id) : hCalcLayout(id);
+const hcTitle = L => L.title ? `<text class="hc-title" x="${L.cx - L.W / 2 - 4}" y="${L.cy - 23}">${esc(L.title)}</text>` : '';
+const hcPill = (it, x, y, cls) => it.kind === 'op'
+  ? `<text class="hc-op${cls ? ' ' + cls : ''}" x="${x}" y="${y}" xml:space="preserve">${esc(it.txt)}</text>`
+  : `<g class="hc-pill ${it.kind}${it.fam ? ' fam-' + it.fam : ''}${cls ? ' ' + cls : ''}" transform="translate(${x},${y})"><rect x="${-it.w / 2}" y="${-HC_PH / 2}" width="${it.w}" height="${HC_PH}" rx="4"/><text>${esc(it.txt)}</text></g>`;
+const hcBox = L => `<rect class="hc-box" x="${L.cx - L.W / 2 - 10}" y="${L.cy - 17}" width="${L.W + 20}" height="${L.H || 52}" rx="8"/>`;
+const hcLab = it => it.lab ? `<text class="hc-lab" x="${it.x}" y="${it.y + 24}">${S(it.lab)}</text>` : '';
+function hCalcSvg(id) {
+  const L = calcLayout(id);
+  const ex = /^h\d+$/.test(id) ? ` data-explain="mul" data-eid="${id}"` : ` data-jump="${id}"`;
+  return `<g class="hc"${ex}>` + hcTitle(L) + hcBox(L) + L.items.map(it => hcPill(it, it.x, it.y) + hcLab(it)).join('') + '</g>';
+}
+/* ---------- the derivation, once every gradient is set ---------- */
+// Only exact with no activation and the loss at the last step only: then each step back is just x W_hh.
+// While traversing, setting W_hh*h_n writes "W_hh*h_n grad = h_{n+1} grad" under it, and setting h_n writes
+// "h_n grad = W_hh*h_n grad x W_hh" under its calculation box. Once every gradient is set, the "putting it together" box
+// appears and is built a line at a time, with every line's equals sign lined up:
+//   h_n grad = W_hh*h_n grad x W_hh          (pulled down from under h_n)
+//            = h_{n+1} grad x W_hh           (h_{n+1} grad pulled down from under W_hh*h_n)
+// for n = 0 .. T-1, then h_0's gradient expanded step by step: h_1 grad x W_hh, (h_2 grad x W_hh) x W_hh, ... ,
+// collected into h_T grad x W_hh^T, and finally the numbers.
+const SUBS = '\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089';
+const supNum = n => String(n).split('').map(d => '\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079'[+d]).join('');
+const subNum = n => String(n).split('').map(d => SUBS[+d]).join('');
+const FT = (txt, col, cls) => `<tspan${cls ? ` class="${cls}"` : ''} fill="${col}">${S(txt)}</tspan>`;
+const FO = txt => `<tspan>${esc(txt)}</tspan>`;
+const fH = (n, cls) => FT(`h_{${n}} grad`, 'var(--h-1)', cls);
+const fB = n => FT(`W_hh\u00b7h_{${n}} grad`, 'var(--b-1)');
+const fW = m => FT(m > 1 ? `W_hh^{${m}}` : 'W_hh', 'var(--wh-1)');
+const isDeriv = id => /^d([abc]\d+|n)$/.test(id);
+const gradsDone = () => G.order.every(id => done[id]);
+// the formulas written under the nodes during the traversal
+const hFormPos = n => { const L = hCalcLayout('h' + n); return [L.cx, L.cy + 58]; };
+const bFormPos = n => { const b = G.N['b' + n]; return [b.x, nTop(b) + b.sh + 26]; };
+const hForm = n => fH(n) + FO(' = ') + fB(n) + FO(' \u00d7 ') + fW(1);
+const bForm = n => fB(n) + FO(' = ') + fH(n + 1, 'bsrc');
+const formText = (html, [x, y], cls, extra) => `<text class="fin-lab${cls ? ' ' + cls : ''}" x="${x}" y="${y}"${extra || ''}>${html}</text>`;
+// the box: rows 0..2T-1 are the per-h pairs, then (after a gap) the expansion lines, then the numbers
+const nExp = () => G.T > 1 ? G.T + 1 : 1;
+function DP() {
+  const T = G.T, x0 = -70, y0 = G_BOTTOM + 24, eqX = x0 + 150, RH = 40;
+  const rowY = r => y0 + 70 + r * RH + (r >= 2 * T ? 24 : 0);
+  return { x0, y0, eqX, rowY, W: Math.max(1020, 300 + T * 120), H: 70 + (2 * T + nExp() + 1) * RH + 24 + 24 + 430 };
+}
+// expansion line j: h_0 grad in terms of h_{j+1} grad, with j+1 W_hh's; the innermost bracket is h_j's substitution
+function expRHS(j) {
+  const T = G.T;
+  if (j === T) return fH(T) + FO(' \u00d7 ') + fW(T);
+  const inner = `<tspan class="inner">${fH(j + 1)}${FO(' \u00d7 ')}${fW(1)}</tspan>`;
+  return FO('('.repeat(j)) + inner + Array.from({ length: j }, () => FO(') \u00d7 ') + fW(1)).join('');
+}
+function numRHS() {
+  const T = G.T;
+  return FT(fmt(G.N['h' + T].g), 'var(--h-1)') + FO(' \u00d7 ') + FT(`${fmt(G.N.wh0.val)}^{${T}}`, 'var(--wh-1)') + FO(' = ') + FT(fmt(G.N.h0.g), 'var(--h-1)');
+}
+// one line of the box: an optional left-hand side ending at the equals sign, then "= right-hand side"
+const dLine = (r, lhs, rhs, attrs) => { const P = DP(), y = P.rowY(r);
+  return (lhs ? `<text class="fin-row" x="${P.eqX - 8}" y="${y}" style="text-anchor:end">${lhs}</text>` : '') +
+    `<text class="fin-row" x="${P.eqX}" y="${y}" style="text-anchor:start"${attrs || ''}>${FO('= ')}<tspan class="rhs">${rhs}</tspan></text>`; };
+function derivLine(id) {
+  const T = G.T, m = /^d([abc])(\d+)$/.exec(id);
+  if (id === 'dn') { const P = DP(), r = 2 * T + nExp();
+    return `<rect class="fin-final" x="${P.x0 + 14}" y="${P.rowY(r) - 28}" width="${P.W - 28}" height="40" rx="8"/>` + dLine(r, '', numRHS()) + derivNote(P.x0 + 24, P.rowY(r) + 50); }
+  const k = m[1], n = +m[2];
+  if (k === 'a') return dLine(2 * n, fH(n), fB(n) + FO(' \u00d7 ') + fW(1));
+  if (k === 'b') return dLine(2 * n + 1, '', `<tspan class="slot">${fH(n + 1)}</tspan>` + FO(' \u00d7 ') + fW(1), ` data-row="b${n}"`);
+  return dLine(2 * T + n, n === 0 ? fH(0) : '', expRHS(n));
+}
+// the closing note: why this is exactly what makes RNN gradients explode or vanish
+function derivNote(x, y) {
+  const T = G.T, w = G.N.wh0.val, f = Math.pow(Math.abs(w), T);
+  const lines = [
+    ['b', 'Why RNN gradients explode or vanish'],
+    ['', `The recurrence reuses one weight, W\u2095\u2095, at every step, so the unrolled graph passes through it once per step. Going back`],
+    ['', `one step multiplies the hidden-state gradient by that same value, and going back ${T} steps multiplies it by W\u2095\u2095 ${T} times: W\u2095\u2095${supNum(T)}.`],
+    ['', `Here W\u2095\u2095 = ${fmt(w)}, so h\u2080's gradient is ${fmt(f)}\u00d7 the size of h${subNum(T)}'s. Repeated multiplication is exponential: with |W\u2095\u2095| > 1 the gradient`],
+    ['', `grows without bound as the sequence gets longer (exploding), and with |W\u2095\u2095| < 1 it shrinks towards zero (vanishing), so early steps barely learn.`],
+    ['b', 'Why exploding gradients are a problem', 36],
+    ['', `Training moves each weight by its gradient times the learning rate. With exploding gradients, the copies of W\u2095\u2095 far back from the loss get`],
+    ['', `enormous gradients, so one update can throw W\u2095\u2095 far past any sensible value. The loss jumps around instead of going down, and on long`],
+    ['', `sequences the numbers can overflow to infinity or NaN, which wrecks the network. The usual fix is gradient clipping: before each update, if`],
+    ['', `the gradient is bigger than some threshold, scale it down to that size. It keeps its direction, but each step stays a reasonable size.`],
+    ['b', 'Why vanishing gradients mean no long-range learning', 36],
+    ['', `Each copy of W\u2095\u2095 in the unrolled graph takes its gradient from the hidden-state gradient at its step. When gradients vanish, the copies`],
+    ['', `far back from the loss get tiny gradients, while the copies near the loss, on the right, get sizeable ones. W\u2095\u2095 is one shared matrix whose`],
+    ['', `gradient is the sum over its copies, so the update is driven almost entirely by the last few steps. The early steps barely move it.`],
+    ['', `That matters because of what an early copy's gradient means. It answers: how would changing W\u2095\u2095 at this early step change the loss at`, 30],
+    ['', `the end? Following it would teach the network to write information into the hidden state now that helps predict a token many steps later.`],
+    ['', `That is what learning a long-range dependency means. When those gradients vanish, the signal is lost and only short-range patterns are learned.`],
+  ];
+  return `<text class="fin-note" x="${x}" y="${y}">` + lines.map(([k, t, dy], i) => `<tspan x="${x}" dy="${i ? dy || 22 : 0}"${k ? ' class="b"' : ''}>${esc(t)}</tspan>`).join('') + '</text>';
+}
+function derivSvg() {
+  if (!G.deriv) return '';
+  const T = G.T;
+  let s = '';
+  for (let n = 0; n < T; n++) {
+    if (done['b' + n]) s += formText(bForm(n), bFormPos(n), '', ` data-b="${n}"`);
+    if (done['h' + n]) s += formText(hForm(n), hFormPos(n), '', ` data-h="${n}"`);
+  }
+  if (!gradsDone()) return s;
+  const P = DP();
+  s += `<rect class="stepbox" x="${P.x0}" y="${P.y0}" width="${P.W}" height="${P.H}" rx="10"/>`;
+  s += `<text class="fin-hd" x="${P.x0 + 20}" y="${P.y0 + 26}">PUTTING IT TOGETHER</text>`;
+  for (const id of G.steps) if (isDeriv(id) && done[id]) s += derivLine(id);
+  return s;
+}
+// animation helpers
+function fxAdd(html) {
+  const fx = $('#fx'), g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.innerHTML = html; if (fx) fx.appendChild(g); return g;
+}
+async function fadeIn(html, D) {
+  const g = fxAdd(html); g.setAttribute('opacity', 0);
+  await tween((D || 420) / speed(), e => g.setAttribute('opacity', e));
+  return g;
+}
+// pan so that both points are in view
+function panBoth(a, b) {
+  const r = svg.getBoundingClientRect(), dx = Math.abs(a[0] - b[0]) + 620, dy = Math.abs(a[1] - b[1]) + 240;
+  const k = clampK(Math.max(0.35, Math.min(1.05, r.width / dx, r.height / dy)));
+  const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+  return animateTo(k, r.width / 2 - cx * k, r.height / 2 - cy * k, 700 / speed());
+}
+// move a copy of some text from one box to another (both given as world-space bboxes), slowly, with a little lift
+async function flyBox(html, a, b, D) {
+  const mv = fxAdd(`<text class="fin-row fin-fly" x="${a.x}" y="${a.y + a.height * 0.78}" style="text-anchor:start">${html}</text>`).firstChild;
+  await tween((D || 2000) / speed(), e => mv.setAttribute('transform', `translate(${(b.x - a.x) * e},${(b.y - a.y) * e - Math.sin(Math.PI * e) * 22})`));
+  mv.parentNode.remove();
+}
+async function derivStep(id, alive) {
+  const T = G.T, P = DP(), m = /^d([abc])(\d+)$/.exec(id), k = m ? m[1] : 'n', n = m ? +m[2] : 0;
+  // the finished line, drawn hidden so its parts can be measured and revealed in turn
+  const r = k === 'a' ? 2 * n : k === 'b' ? 2 * n + 1 : k === 'c' ? 2 * T + n : 2 * T + nExp();
+  if (k === 'a') await panBoth(hFormPos(n), [P.eqX + 120, P.rowY(r)]);
+  else if (k === 'b') await panBoth(bFormPos(n), [P.eqX + 120, P.rowY(r)]);
+  else if (k === 'c' && n < T) await panBoth([P.eqX + 200, P.rowY(2 * n + 1)], [P.eqX + 200, P.rowY(r)]);
+  else await panBoth([P.eqX + 200, P.rowY(r - 1)], [P.eqX + 200, P.rowY(r) + (k === 'n' ? 110 : 0)]);
+  if (!alive()) return;
+  const g = fxAdd(derivLine(id)); g.setAttribute('opacity', 0);
+  const reveal = async (D) => { await tween((D || 450) / speed(), e => g.setAttribute('opacity', e)); };
+  if (k === 'a') {
+    // a copy of h_n's formula comes down from under h_n into this line
+    const src = $(`#world text[data-h="${n}"]`);
+    if (src) { await flyBox(hForm(n), src.getBBox(), g.getBBox()); if (!alive()) return; }
+    await reveal(250);
+  } else if (k === 'b') {
+    // W_hh*h_n grad = h_{n+1} grad: h_{n+1} grad comes down from under W_hh*h_n and takes its place
+    const src = $(`#world text[data-b="${n}"] .bsrc`), slot = g.querySelector('.slot');
+    slot.setAttribute('fill-opacity', 0); await reveal(350); if (!alive()) return;
+    if (src) { await flyBox(fH(n + 1), src.getBBox(), slot.getBBox()); if (!alive()) return; }
+    slot.setAttribute('fill-opacity', 1);
+  } else if (k === 'c' && n < T) {
+    // substitute: h_n grad is replaced by what it equals (the line under h_n's formula above)
+    const src = $(`#world text[data-row="b${n}"] .rhs`), inner = g.querySelector('.inner');
+    inner.setAttribute('fill-opacity', 0); await reveal(350); if (!alive()) return;
+    if (src) { await flyBox(`${fH(n + 1)}${FO(' \u00d7 ')}${fW(1)}`, src.getBBox(), inner.getBBox(), 1800); if (!alive()) return; }
+    inner.setAttribute('fill-opacity', 1);
+  } else {
+    await reveal(700); // collect the W_hh's / plug in the numbers
+  }
+  if (!alive()) return;
+  await wait(250 / speed()); if (!alive()) return;
+  done[id] = true; renderAll();
+}
+// what the button says for a derivation step
+const derivLabel = id => {
+  if (id === 'dn') return 'Plug in the numbers';
+  const k = id[1], n = +id.slice(2);
+  return k === 'a' ? `Write <i>h</i>${subNum(n)}'s gradient` : k === 'b' ? `Substitute <i>W</i><sub>hh</sub>\u00b7<i>h</i>${subNum(n)}'s gradient`
+    : n === G.T ? 'Collect the <i>W</i><sub>hh</sub>s' : n === 0 ? `Write <i>h</i>${subNum(0)}'s gradient using <i>h</i>${subNum(1)}'s` : `Substitute for <i>h</i>${subNum(n)}'s gradient`;
+};
+function renderGraph() {
+  const { N, E, T } = G;
+  let s = '';
+  for (let t = 0; t < T; t++) {
+    if (t % 2 === 1) s += `<rect class="band" x="${t * BW - 70}" y="${FB_Y - 16}" width="${BW}" height="${G_BOTTOM - (FB_Y - 16)}"/>`;
+    s += `<text class="cap" x="${t * BW + 345}" y="-262">STEP ${t}</text>`;
+    s += stepFormula(t);
+  }
+  if (G.hasL(T - 1)) s += lossFormula(T - 1);
+  for (const e of E) {
+    const [x1, y1, x2, y2] = edgeGeom(e);
+    const gid = N[e.a].kind !== 'op' ? e.a : e.b;
+    const fl = !!done[gid] && N[gid].needs;
+    let st = '';
+    if (fl) { const m = lg(N[gid].g); st = ` style="stroke-width:${clamp(1.8 + 1.2 * (m + 1), 0.5, 12).toFixed(2)};stroke-opacity:${clamp(0.3 + 0.12 * (m + 3), 0.1, 0.9).toFixed(2)}"`; }
+    s += `<line class="edge${fl ? ' flow' : ''}${isSide(e.a) && (isInputBranch(e.a) || isSide(e.b)) ? ' dim' : ''}"${st} x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" marker-end="url(#${fl ? 'ahr' : 'ah'})"/>`;
+  }
+  for (let t = 0; t < T; t++) if (done['wh' + t]) s += `<polyline class="route" points="${ptsAttr(routePts(t))}"/>`;
+  if (done.wsum) s += chanSvg();
+  for (const id in N) s += nodeSvg(N[id]);
+  if (done.wsum) s += rowSvg();
+  for (const id in N) if (done[id] && ((N[id].kind === 'h' && N[id].feeds.length) || isTanhS(id) || N[id].kind === 'wh')) s += hCalcSvg(id);
+  s += derivSvg();
+  world.innerHTML = s + '<g id="fx"></g>';
+}
+
+/* ---------- pan & zoom (as in BPTT by hand) ---------- */
+function applyView() {
+  world.setAttribute('transform', `translate(${view.tx.toFixed(2)},${view.ty.toFixed(2)}) scale(${view.k.toFixed(4)})`);
+  const g = 24 * view.k;
+  stage.classList.toggle('nodots', g < 7);
+  stage.style.backgroundSize = `${g}px ${g}px`;
+  stage.style.backgroundPosition = `${view.tx}px ${view.ty}px`;
+  $('#zoomPct').textContent = Math.round(view.k * 100) + '%';
+}
+const clampK = k => Math.max(0.04, Math.min(3, k));
+function zoomAt(px, py, f) {
+  const k = clampK(view.k * f), wx = (px - view.tx) / view.k, wy = (py - view.ty) / view.k;
+  view.k = k; view.tx = px - wx * k; view.ty = py - wy * k; applyView();
+}
+// rAF with a timer fallback, so animations still finish where rAF is throttled
+// A clock that stops while paused: every animation and wait reads it, so Pause freezes everything in place.
+let paused = false, pauseAt = 0, pausedTotal = 0;
+const clock = () => (paused ? pauseAt : performance.now()) - pausedTotal;
+const waapi = new Set(); // CSS/Web animations in flight, paused and resumed alongside the clock
+const nextFrame = cb => { let fired = false; const go = () => { if (!fired) { fired = true; cb(clock()); } }; requestAnimationFrame(go); setTimeout(go, 40); };
+function setPaused(on) {
+  if (on === paused) return;
+  if (on) { pauseAt = performance.now(); paused = true; waapi.forEach(a => a.pause()); }
+  else { pausedTotal += performance.now() - pauseAt; paused = false; waapi.forEach(a => a.play()); }
+  updateButtons();
+}
+let animTok = 0, animRes = null;
+// Stopping a pan (e.g. the user grabs the canvas) still resolves its promise, so nothing waits forever.
+function stopAnim() { animTok++; if (animRes) { const r = animRes; animRes = null; r(); } }
+function animateTo(k, tx, ty, D) {
+  stopAnim();
+  const tok = animTok;
+  return new Promise(res => {
+    if (reduced) { Object.assign(view, { k, tx, ty }); applyView(); res(); return; }
+    animRes = res;
+    const k0 = view.k, x0 = view.tx, y0 = view.ty, t0 = clock(); D = D || 450;
+    const step = now => {
+      if (tok !== animTok) return;
+      const p = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - p, 3);
+      view.k = k0 + (k - k0) * e; view.tx = x0 + (tx - x0) * e; view.ty = y0 + (ty - y0) * e; applyView();
+      if (p < 1) nextFrame(step); else { animRes = null; res(); }
+    };
+    nextFrame(step);
+  });
+}
+// Bring a node into view, framed together with the nodes its gradient comes from.
+function goTo(id, k, solo, padL, extra) {
+  const n = G.N[id]; if (!n) return Promise.resolve();
+  const r = svg.getBoundingClientRect();
+  k = k || (view.k < 0.6 ? 0.85 : view.k);
+  let cx = n.x, cy = n.kind === 'op' ? n.y : nTop(n) + (n.sh || 0) / 2;
+  if (!solo && n.feeds.length) {
+    // frame the node with the nodes its gradient comes from (and any extra nodes being set alongside it)
+    const near = n.feeds.map(f => f.c).concat(...(extra || []).map(x => [x, ...G.N[x].feeds.map(f => f.c)]));
+    const xs = [n.x, ...near.map(c => G.N[c].x)], ys = [cy, ...near.map(c => G.N[c].y)];
+    const spanX = Math.max(...xs) - Math.min(...xs) + 260, spanY = Math.max(...ys) - Math.min(...ys) + 200;
+    k = Math.min(k, clampK(Math.min((r.width - (padL || 0)) / spanX, r.height / spanY)));
+    k = Math.max(k, 0.35);
+    cx = (Math.max(...xs) + Math.min(...xs)) / 2; cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+  }
+  // padL keeps a strip on the left of the stage free
+  const sx = (padL || 0) + (r.width - (padL || 0)) / 2;
+  return animateTo(k, sx - cx * k, r.height / 2 - cy * k, 520 / speed());
+}
+function fit(animate) {
+  const r = svg.getBoundingClientRect();
+  let x0 = -80, x1 = G.T * BW + 700, y0 = FB_Y - 12, y1 = G_BOTTOM;
+  if (rowOn()) { const R = rowGeom(); y0 = R.top - 140 * R.s; x1 = Math.max(x1, R.right); } // room for the floating buttons
+  const k = clampK(Math.min(r.width / (x1 - x0), r.height / (y1 - y0)) * 0.96);
+  const tx = (r.width - (x1 - x0) * k) / 2 - x0 * k, ty = (r.height - (y1 - y0) * k) / 2 - y0 * k;
+  if (animate) return animateTo(k, tx, ty, 900 / speed());
+  Object.assign(view, { k, tx, ty }); applyView(); return Promise.resolve();
+}
+stage.addEventListener('wheel', e => {
+  e.preventDefault(); stopAnim();
+  const r = svg.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0025) * (e.ctrlKey && !e.metaKey ? 4 : 1)));
+  else { const m = e.deltaMode ? 16 : 1; view.tx -= e.deltaX * m; view.ty -= e.deltaY * m; applyView(); }
+}, { passive: false });
+const pts = new Map(); let drag = null, pinch = null;
+svg.addEventListener('pointerdown', e => {
+  stopAnim();
+  svg.setPointerCapture(e.pointerId);
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pts.size === 1) drag = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty, moved: false, target: e.target };
+  else if (pts.size === 2) {
+    drag = null;
+    const [p, q] = [...pts.values()], r = svg.getBoundingClientRect();
+    const mx = (p.x + q.x) / 2 - r.left, my = (p.y + q.y) / 2 - r.top;
+    pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), k: view.k, wx: (mx - view.tx) / view.k, wy: (my - view.ty) / view.k };
+  }
+});
+svg.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pts.size === 2) {
+    const [p, q] = [...pts.values()], r = svg.getBoundingClientRect();
+    const mx = (p.x + q.x) / 2 - r.left, my = (p.y + q.y) / 2 - r.top;
+    view.k = clampK(pinch.k * Math.hypot(p.x - q.x, p.y - q.y) / pinch.d);
+    view.tx = mx - pinch.wx * view.k; view.ty = my - pinch.wy * view.k; applyView();
+  } else if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 4) { drag.moved = true; stage.classList.add('dragging'); }
+    if (drag.moved) { view.tx = drag.tx + dx; view.ty = drag.ty + dy; applyView(); }
+  }
+});
+const endPtr = e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.delete(e.pointerId);
+  if (drag && !drag.moved && e.type === 'pointerup') {
+    const ex = drag.target.closest && drag.target.closest('[data-explain]');
+    if (ex) { openExplain(ex.dataset.explain, ex.dataset.eid); drag = null; pts.clear(); stage.classList.remove('dragging'); return; }
+    const j = drag.target.closest && drag.target.closest('[data-jump]');
+    const el = drag.target.closest && drag.target.closest('[data-id]');
+    if (j) { const id = j.dataset.jump; if (G.N[id].kind !== 'op') select(id); goTo(id, Math.max(view.k, 1), true); }
+    else if (el) select(el.dataset.id);
+  }
+  if (pts.size < 2) pinch = null;
+  if (pts.size === 0) { drag = null; stage.classList.remove('dragging'); }
+};
+svg.addEventListener('pointerup', endPtr);
+svg.addEventListener('pointercancel', endPtr);
+$('#zIn').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25); };
+$('#zOut').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 0.8); };
+$('#zFit').onclick = () => fit(true);
+
+/* ---------- setting the next gradient ---------- */
+// Off the recurrent h path: the input branch of each step (W_xh*x_n, its W_xh copy, x_n) is always drawn at half
+// opacity, and the W_hh copy with its x op joins it once h_n's gradient is set. The side branches traversed after
+// h_n (W_hh copy, W_xh*x_n, W_xh copy) run at double speed, so the recurrent path stands out.
+const isInputBranch = id => /^(wx|x|a|mx)\d+$/.test(id);
+const isSide = id => isInputBranch(id);
+const isFast = id => /^(wx|a)\d+$/.test(id);
+let boost = 1;
+const speed = () => boost;
+const wait = ms => new Promise(r => { const t0 = clock(); const tick = () => clock() - t0 >= ms ? r() : nextFrame(tick); tick(); });
+// A pulse travels from each node this one feeds, through the op between them, into this node.
+function flowIn(id) {
+  const n = G.N[id], fx = $('#fx');
+  if (!fx || reduced || n.konst != null) return Promise.resolve();
+  const paths = n.feeds.map(f => {
+    const c = G.N[f.c];
+    const e2 = G.E.find(e => e.b === f.c && G.N[e.a].kind === 'op' && G.E.some(q => q.a === id && q.b === e.a));
+    let ptsArr;
+    if (e2) {
+      const op = G.N[e2.a];
+      const [ax, ay] = edgePt(c, op.x - c.x, op.y - c.y), [bx, by] = edgePt(n, op.x - n.x, op.y - n.y);
+      ptsArr = [[ax, ay], [op.x, op.y], [bx, by]];
+    } else {
+      const [ax, ay] = edgePt(c, n.x - c.x, n.y - c.y), [bx, by] = edgePt(n, c.x - n.x, c.y - n.y);
+      ptsArr = [[ax, ay], [bx, by]];
+    }
+    const m0 = lg(c.g), m1 = lg(c.g * f.fv);
+    return { ptsArr, m0, m1 };
+  });
+  const grp = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  grp.innerHTML = paths.map(() => '<circle class="pulse" r="0"/>').join('');
+  fx.appendChild(grp);
+  const circles = [...grp.children];
+  const D = 750 / speed(), t0 = clock();
+  return new Promise(res => {
+    const step = now => {
+      const p = Math.min(1, (now - t0) / D), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      paths.forEach((P, i) => {
+        const a = P.ptsArr, segs = a.length - 1, u = e * segs, k = Math.min(segs - 1, Math.floor(u)), f = u - k;
+        const x = a[k][0] + (a[k + 1][0] - a[k][0]) * f, y = a[k][1] + (a[k + 1][1] - a[k][1]) * f;
+        // the local factor is applied as the pulse passes through the op
+        const m = P.m0 + (P.m1 - P.m0) * clamp((u - (segs - 1) * 0.5) / 1, 0, 1);
+        const r = clamp(9 + 3.2 * m, 2.5, 34), op = clamp(0.4 + 0.15 * (m + 3), 0.15, 1);
+        const c = circles[i];
+        c.setAttribute('cx', x.toFixed(1)); c.setAttribute('cy', y.toFixed(1)); c.setAttribute('r', r.toFixed(1));
+        c.setAttribute('fill-opacity', op.toFixed(2));
+        if (m > 1) c.setAttribute('filter', 'url(#glow)'); else c.removeAttribute('filter');
+      });
+      if (p < 1) nextFrame(step); else { grp.remove(); res(); }
+    };
+    nextFrame(step);
+  });
+}
+// After h_n is set, one click sets its side branches in turn: the W_hh copy, W_xh*x_n, then the W_xh copy.
+const groupOf = id => { const m = /^(a|wx)(\d+)$/.exec(id); return m ? ['a', 'wx'].map(k => k + m[2]).filter(x => G.N[x]) : [id]; };
+async function setNext() {
+  if (busy) return;
+  const id = cur();
+  if (!id) { stopPlay(); fit(true); return; }
+  // one click sets the whole group (just this node, or h_n's side branches), each node animated in turn
+  const ids = groupOf(id).filter(x => !done[x]);
+  busy = true; updateButtons();
+  const gen = G, ep = epoch, alive = () => G === gen && epoch === ep;
+  for (const x of ids) {
+    await stepOne(x, alive);
+    if (!alive()) return; // settings changed or reset mid-animation
+  }
+  busy = false; boost = 1; updateButtons();
+  if (playing) { await wait(260 / speed()); if (playing) setNext(); }
+}
+// Animate and set one node's gradient.
+async function stepOne(id, alive) {
+  if (isDeriv(id)) { boost = 1; return derivStep(id, alive); }
+  if (isW(id)) {
+    boost = 1; sel = null; renderAll();
+    await (id === 'wsum' ? wSum : id === 'wbc' ? wBroadcast : wUpdate)(alive);
+    if (!alive()) return;
+    done[id] = true; renderAll(); return;
+  }
+  boost = isFast(id) ? 2 : 1;
+  sel = id; renderAll();
+  const wm = /^wh(\d+)$/.exec(id);
+  if (wm) await panBoth(gradPt('h' + (+wm[1] + 1)), gradPt(id)); else await goTo(id);
+  if (!alive()) return;
+  const nd = G.N[id];
+  // s_n and W_hh*h_n: the gradient travels back to them unchanged, through the id and then the + op
+  const pass = (/^[sb]\d/.test(id)) && nd.feeds.length === 1 && nd.feeds[0].fs === '1';
+  const calc = nd.kind === 'h' || isTanhS(id); // h_n: grad x weight value; s_n with tanh: grad x (1 - h^2); worked in a box
+  if (wm) await routeFly(+wm[1], alive);
+  else if (pass) await passFly(id);
+  else await flowIn(id);
+  if (!alive()) return;
+  if (calc) { await animateHCalc(id, alive); if (!alive()) return; }
+  // with the derivation on: write W_hh*h_n's and h_n's formulas under them as they're set
+  if (G.deriv) {
+    const m = /^([bh])(\d+)$/.exec(id);
+    if (m && +m[2] < G.T) {
+      await wait(250 / speed()); if (!alive()) return;
+      await fadeIn(formText(m[1] === 'b' ? bForm(+m[2]) : hForm(+m[2]), m[1] === 'b' ? bFormPos(+m[2]) : hFormPos(+m[2])), 500); if (!alive()) return;
+    }
+  }
+  done[id] = true; flash = id;
+  renderAll();
+}
+// Build the h-gradient sum in a box under the node: each gradient and weight value is copied in from its node,
+// then the result is copied up into the node's grad strip.
+const tween = (D, f) => new Promise(res => {
+  const t0 = clock();
+  const step = now => { const p = Math.min(1, (now - t0) / D), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; f(e, p); if (p < 1) nextFrame(step); else res(); };
+  nextFrame(step);
+});
+async function animateHCalc(id, alive, noFinal) {
+  const fx = $('#fx'); if (!fx || reduced) return;
+  const L = calcLayout(id), sp = speed();
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('class', 'hc'); fx.appendChild(g);
+  const add = html => { const t = document.createElementNS('http://www.w3.org/2000/svg', 'g'); t.innerHTML = html; g.appendChild(t); return t; };
+  const box = add(hcTitle(L) + hcBox(L));
+  await tween(260 / sp, e => box.setAttribute('opacity', e));
+  const fly = async (it, from, to) => {
+    const el = add(hcPill(it, 0, 0, 'flying')).firstChild;
+    const [x0, y0] = from, [x1, y1] = to, lift = Math.min(40, Math.hypot(x1 - x0, y1 - y0) * 0.25);
+    await tween(1240 / sp, e => {
+      const x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e - Math.sin(Math.PI * e) * lift;
+      el.setAttribute('transform', `translate(${x},${y}) scale(${1 + 0.25 * Math.sin(Math.PI * e)})`);
+    });
+    el.classList.remove('flying');
+  };
+  const pop = async it => { const el = add(hcPill(it, it.x, it.y)).firstChild; await tween(200 / sp, e => el.setAttribute('opacity', e)); return el; };
+  // left to right in reading order; the result's box goes in empty, and its value is filled in once the parts are there
+  let resEl = null;
+  for (const it of L.items) {
+    if (!alive()) return;
+    if (it.res) resEl = await pop({ ...it, txt: '' });
+    else if (it.src) await fly(it, it.src, [it.x, it.y]);
+    else await pop(it);
+    if (it.lab) { const lb = add(hcLab(it)).firstChild; lb.setAttribute('opacity', 0); await tween(160 / sp, e => lb.setAttribute('opacity', e)); }
+    await wait(90 / sp);
+  }
+  if (!alive()) return;
+  await wait(220 / sp);
+  const res = L.items.find(i => i.res);
+  // fill in the result's value
+  const resTxt = resEl.querySelector('text');
+  resTxt.textContent = res.txt; resTxt.setAttribute('opacity', 0);
+  await tween(260 / sp, e => resTxt.setAttribute('opacity', e));
+  if (!alive()) return;
+  await wait(260 / sp);
+  // then a copy of it goes up into the node's grad strip
+  if (!noFinal) await fly(res, [res.x, res.y], gradPt(id));
+}
+// A gradient passing back through an id or + op unchanged: a copy of it travels from the node it came from,
+// through the op, into this node's grad strip.
+async function passFly(id) {
+  const fx = $('#fx'), n = G.N[id];
+  if (!fx || reduced) return;
+  // one hop: from the node the gradient comes from, through the op between them, into this node's grad strip
+  const chain = [id, n.feeds[0].c];
+  const opBetween = (to, from) => G.E.find(e => e.b === from && G.N[e.a].kind === 'op' && G.E.some(q => q.a === to && q.b === e.a));
+  const pts = [];
+  for (let k = chain.length - 1; k >= 0; k--) {
+    pts.push(gradPt(chain[k]));
+    if (k > 0) { const op = opBetween(chain[k - 1], chain[k]); if (op) pts.push([G.N[op.a].x, G.N[op.a].y]); }
+  }
+  const segL = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])), tot = segL.reduce((a, b) => a + b, 0) || 1;
+  const txt = fmt(G.N[chain[chain.length - 1]].g), it = { txt, kind: 'g', fam: famOf(chain[chain.length - 1]), w: txt.length * HC_CW + 12 };
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('class', 'hc'); g.innerHTML = hcPill(it, pts[0][0], pts[0][1], 'flying'); fx.appendChild(g);
+  const el = g.firstChild;
+  await tween(Math.max(1400, tot * 2.8) / speed(), e => {
+    let d = e * tot, k = 0;
+    while (k < segL.length - 1 && d > segL[k]) { d -= segL[k]; k++; }
+    const u = segL[k] ? Math.min(1, d / segL[k]) : 1;
+    const x = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * u, y = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * u;
+    el.setAttribute('transform', `translate(${x},${y})`);
+  });
+}
+/* ---------- (1) each h gradient runs straight back into its own W_hh copy ---------- */
+// The route from h_{t+1} to W_hh^(t): through the activation to s_t, through the + to W_hh*h_t, then through the x into the copy.
+const opPt = id => [G.N[id].x, G.N[id].y];
+const ptsAttr = a => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+const routePts = t => [gradPt('h' + (t + 1)), opPt('ac' + t), gradPt('s' + t), opPt('ad' + t), gradPt('b' + t), opPt('mh' + t), gradPt('wh' + t)];
+const mkIt = (txt, kind, fam) => ({ txt, kind, fam, w: txt.length * HC_CW + 12 });
+function setPill(el, it) {
+  el.setAttribute('class', `hc-pill ${it.kind}${it.fam ? ' fam-' + it.fam : ''} flying`);
+  const r = el.querySelector('rect'); r.setAttribute('x', -it.w / 2); r.setAttribute('width', it.w);
+  el.querySelector('text').textContent = it.txt;
+}
+const tweenL = (D, f) => new Promise(res => {
+  const t0 = clock();
+  const step = now => { const p = Math.min(1, (now - t0) / D); f(p); if (p < 1) nextFrame(step); else res(); };
+  nextFrame(step);
+});
+// Move a pill along a polyline at speed v (world units per ms). An optional trail polyline grows behind it,
+// and scaleAt(segment, fraction) sizes the pill along the way.
+async function runPath(el, pts, v, o) {
+  o = o || {};
+  const segL = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])), tot = segL.reduce((a, b) => a + b, 0) || 1;
+  const base = o.trail ? o.trail.pts.slice() : null;
+  await (o.linear ? tweenL : tween)(Math.max(250, tot / v), p => {
+    let d = p * tot, k = 0;
+    while (k < segL.length - 1 && d > segL[k]) { d -= segL[k]; k++; }
+    const u = segL[k] ? Math.min(1, d / segL[k]) : 1;
+    const x = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * u, y = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * u;
+    el.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})` + (o.scaleAt ? ` scale(${o.scaleAt(k, u).toFixed(3)})` : ''));
+    if (o.trail) o.trail.el.setAttribute('points', ptsAttr(base.concat(pts.slice(1, k + 1), [[x, y]])));
+    if (o.onMove) o.onMove(x, y);
+  });
+  if (o.trail) o.trail.pts = base.concat(pts.slice(1));
+}
+async function routeFly(t, alive) {
+  if (!$('#fx') || reduced) return;
+  const P = routePts(t), sp = speed(), v = 0.5 * sp, op = P[5];
+  const trail = { el: fxAdd('<polyline class="route" points=""/>').firstChild, pts: [P[0]] };
+  // h_{t+1}'s gradient leaves its grad strip...
+  const el = fxAdd(hcPill(mkIt(fmt(G.N['h' + (t + 1)].g), 'g', 'h'), P[0][0], P[0][1], 'flying')).firstChild;
+  await wait(250 / sp); if (!alive()) return;
+  await runPath(el, P.slice(0, 2), v, { trail }); if (!alive()) return;
+  // ...is scaled by tanh's slope at the activation (with no activation it passes through as it is)...
+  if (cfg.act === 'tanh') {
+    setPill(el, mkIt(fmt(G.N['s' + t].g), 'g', ''));
+    await tween(300 / sp, e => el.setAttribute('transform', `translate(${P[1][0]},${P[1][1]}) scale(${1 + 0.35 * Math.sin(Math.PI * e)})`));
+    if (!alive()) return;
+  }
+  // ...is copied unchanged through the + and arrives at the x that made W_hh*h_t
+  await runPath(el, P.slice(1, 6), v, { trail }); if (!alive()) return;
+  // the box under W_hh*h_t: the gradient comes in from the x, h_t's value comes up from h_t, and they multiply
+  el.parentNode.remove();
+  await animateHCalc('wh' + t, alive, true); if (!alive()) return;
+  // the product goes back through the x and on into this step's copy of W_hh
+  const res = calcLayout('wh' + t).items.find(i => i.res);
+  const pEl = fxAdd(hcPill(res, res.x, res.y, 'flying')).firstChild;
+  await runPath(pEl, [[res.x, res.y], op], v); if (!alive()) return;
+  await runPath(pEl, P.slice(5), v, { trail });
+}
+
+/* ---------- (2) one matrix: sum the copies' gradients, give every copy the total, update ---------- */
+const isW = id => id === 'wsum' || id === 'wbc' || id === 'wup';
+const W_LABEL = { wsum: 'Add up every copy’s gradient', wbc: 'Give every copy the total', wup: 'Update <i>W</i><sub>hh</sub>' };
+const rowOn = () => !!done.wsum || isW(cur());
+// The sum row sits above the forward-pass boxes, one slot straight above each copy. It's drawn large (scale s)
+// so it reads when the whole graph is in view.
+function rowGeom() {
+  const r = svg.getBoundingClientRect(), T = G.T;
+  const k0 = r.width > 0 && r.height > 0 ? Math.min(r.width / (T * BW + 900), r.height / (G_BOTTOM - FB_Y + 900)) : 0.2;
+  const s = clamp(0.8 / k0, 1, 5), y = FB_Y - 70 - 70 * s, xTot = T * BW + 60, ny = y - 42 * s;
+  return { s, y, xTot, ny, top: vanishing() ? y - (NOTES_BOTTOM + notesH()) * s : ny - 135 * s, right: xTot + 240 * s, track: y - 34 * s };
+}
+const maxW = () => Math.max(...G.S.wh.copies.map(id => Math.abs(G.N[id].g)), 1e-300);
+const barW = t => Math.max(1.2, 90 * Math.abs(G.N['wh' + t].g) / maxW());
+const slotExtras = (t, bw) => `<text class="hc-lab" y="25">${S(`W_hh^{(${t})}`)}</text><rect class="row-track" x="-45" y="32" width="90" height="7" rx="2"/><rect class="row-bar" x="-45" y="32" width="${bw}" height="7" rx="2"/>`;
+const chanSvg = () => G.S.wh.copies.map((id, t) => { const R = rowGeom(), c = G.N[id]; return `<line class="chan" x1="${c.x}" y1="${nTop(c)}" x2="${c.x}" y2="${R.y + 40 * R.s}"/>`; }).join('');
+// the shared W_hh: a node like the copies, with the total gradient
+function totNode(vCls, vTxt, gCls, gTxt) {
+  return `<g class="node k-wh fam-wh tot-node"><rect class="body" x="-62" y="${-LBH / 2}" width="124" height="${LBH}" rx="4"/><text class="lab" y="1">${S('W_hh')}</text>` +
+    strip(vCls, 124, -LBH / 2 + LBH, 'value', vTxt) + strip(gCls, 124, -LBH / 2 + LBH + SH, 'grad', gTxt) + '</g>';
+}
+// the row: header, a slot per copy joined by +'s, = the shared W_hh. filled: slots hold the copies' gradients.
+function rowFrame(filled) {
+  const R = rowGeom(), T = G.T, sc = `scale(${R.s})`;
+  let s = `<text class="row-hd" transform="translate(-60,${R.y - 70 * R.s}) ${sc}">W<tspan baseline-shift="sub" font-size="72%">HH</tspan> IS ONE MATRIX: ITS GRADIENT IS THE SUM OVER ITS ${T} COPIES</text>`;
+  for (let t = 0; t < T; t++) {
+    const inner = filled ? hcPill(mkIt(fmt(G.N['wh' + t].g), 'g', 'wh'), 0, 0) + slotExtras(t, barW(t))
+      : `<rect x="-36" y="-10" width="72" height="20" rx="4" fill="none" stroke="var(--faint)" stroke-dasharray="4 3"/>`;
+    s += `<g transform="translate(${t * BW},${R.y}) ${sc}">${inner}</g>`;
+    if (t < T - 1) s += `<text class="row-op" transform="translate(${(t + 0.5) * BW},${R.y}) ${sc}">+</text>`;
+  }
+  s += `<text class="row-op" transform="translate(${((T - 1) * BW + R.xTot - 62 * R.s) / 2},${R.y}) ${sc}">=</text>`;
+  const v = done.wup ? ['v newv', fmt(G.wNew)] : ['v', fmt(G.N.wh0.val)];
+  const g = filled ? ['tot', fmt(G.wTot)] : ['unk', '?'];
+  s += `<g transform="translate(${R.xTot},${R.ny}) ${sc}">${totNode(v[0], v[1], g[0], g[1])}${done.wup ? upCalcSvg() : ''}</g>`;
+  if (filled) s += notesSvg(0, done.wup ? 3 : 2);
+  return s;
+}
+const rowSvg = () => rowFrame(true);
+/* ---------- the notes above the row: why the update is dominated by the last few steps ---------- */
+// Only true when the gradients vanish, so they're shown only then: the earliest copy's gradient is smaller than the last one's.
+const NOTES = [
+  ['1. Hidden-state gradients shrink exponentially.', 'As gradients move backward through time, each step multiplies the hidden-state gradient by the recurrent weights and activation derivative. When their effective scale is less than 1, that gradient shrinks exponentially toward zero over longer spans.'],
+  ['2. Early weight copies receive tiny gradients.', 'At each timestep t, the gradient for that copy of the weight matrix scales with the incoming hidden-state gradient at step t. Because earlier timesteps have already decayed, copies further back in the sequence get near-zero gradients.'],
+  ['3. Late steps dominate the parameter update.', 'During gradient descent, the shared weight matrix is updated by the sum of the gradients across all timesteps. The matrix still changes noticeably, but the sum is dominated by gradients for that matrix at timesteps near the loss. As a result, the recurrent matrix primarily learns rules that help predict upcoming tokens from recent context (the last few steps) rather than preserving fine details from far back in the sequence.'],
+];
+const NOTE_CH = 112, NOTE_LH = 24, NOTE_GAP = 18, NOTES_BOTTOM = 210; // local units (scaled by the row's s); the stack ends this far above the row
+const vanishing = () => G.T > 1 && Math.abs(G.N.wh0.g) < Math.abs(G.N['wh' + (G.T - 1)].g);
+function wrapText(t, n) { const out = []; let line = ''; for (const w of t.split(' ')) { if (line && (line + ' ' + w).length > n) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) out.push(line); return out; }
+const noteLines = () => NOTES.map(([h, b]) => [h, ...wrapText(b, NOTE_CH)]);
+const notesH = () => noteLines().reduce((a, l) => a + l.length * NOTE_LH + NOTE_GAP, 0);
+// notes i in [from, to): each is one <g data-note=i> so it can be faded in on its own
+function notesSvg(from, to) {
+  if (!vanishing()) return '';
+  const R = rowGeom(), L = noteLines();
+  let y = -notesH(), s = '';
+  L.forEach((lines, i) => {
+    if (i >= from && i < to) s += `<g data-note="${i}"><text class="fin-note" x="0" y="${y}">` + lines.map((t, j) => `<tspan x="0" dy="${j ? NOTE_LH : 0}"${j ? '' : ' class="b"'}>${esc(t)}</tspan>`).join('') + '</text></g>';
+    y += lines.length * NOTE_LH + NOTE_GAP;
+  });
+  return `<g transform="translate(-60,${R.y - NOTES_BOTTOM * R.s}) scale(${R.s})">${s}</g>`;
+}
+const stepLabel = L => `<text class="row-hd" x="${L.cx - L.W / 2 - 10}" y="${L.cy - 30}">STEP 2 · PARAMETER UPDATE</text>`;
+function setStrip(g, cls, txt) { g.setAttribute('class', 'strip ' + cls); g.querySelector('.n').textContent = txt; }
+const copyStrips = t => document.querySelectorAll(`#world g[data-id="wh${t}"] .strip`);
+// a ring that flashes round a box, in world units
+async function flashBox(x, y, w, h, k) {
+  const el = fxAdd(`<rect class="flash" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${8 * (k || 1)}" stroke-width="${3 * (k || 1)}"/>`).firstChild;
+  await tween(700 / speed(), e => el.setAttribute('stroke-opacity', Math.sin(Math.PI * e)));
+  el.parentNode.remove();
+}
+async function wSum(alive) {
+  await fit(true); if (!alive() || reduced) return;
+  const R = rowGeom(), T = G.T, sp = speed();
+  const frame = fxAdd(rowFrame(false)); frame.setAttribute('opacity', 0);
+  await tween(450 / sp, e => frame.setAttribute('opacity', e)); if (!alive()) return;
+  const tg = frame.querySelectorAll('.tot-node .strip')[1];
+  let run = 0;
+  // every copy sends its own gradient straight up into its slot, left to right
+  const one = async t => {
+    const c = G.N['wh' + t], from = gradPt('wh' + t), to = [c.x, R.y];
+    const ln = fxAdd(`<line class="chan" x1="${c.x}" y1="${nTop(c)}" x2="${c.x}" y2="${nTop(c)}"/>`).firstChild;
+    const el = fxAdd(hcPill(mkIt(fmt(c.g), 'g', 'wh'), from[0], from[1], 'flying')).firstChild;
+    await runPath(el, [from, to], (to[1] < from[1] ? from[1] - to[1] : 1) / (1500 / sp), {
+      scaleAt: (k, u) => 1 + (R.s - 1) * u, onMove: (x, y) => ln.setAttribute('y2', Math.min(nTop(c), y).toFixed(1)) });
+    if (!alive()) return;
+    el.classList.remove('flying'); ln.setAttribute('y2', R.y + 40 * R.s);
+    const ex = fxAdd(`<g transform="translate(${c.x},${R.y}) scale(${R.s})">${slotExtras(t, 0)}</g>`), bar = ex.querySelector('.row-bar');
+    run += c.g; setStrip(tg, 'tot', fmt(run));
+    await tween(450 / sp, e => bar.setAttribute('width', (barW(t) * e).toFixed(2)));
+  };
+  const all = [];
+  for (let t = 0; t < T; t++) { all.push(one(t)); await wait(Math.max(90, 260 - 6 * T) / sp); if (!alive()) return; }
+  await Promise.all(all); if (!alive()) return;
+  setStrip(tg, 'tot', fmt(G.wTot));
+  await flashBox(R.xTot, R.y, 140 * R.s, 30 * R.s, R.s); if (!alive()) return;
+  await fadeNotes(0, 2, alive);
+}
+async function fadeNotes(from, to, alive) {
+  const g = fxAdd(notesSvg(from, to));
+  const parts = [...g.querySelectorAll('[data-note]')];
+  parts.forEach(p => p.setAttribute('opacity', 0));
+  for (const p of parts) { if (!alive()) return; await tween(700 / speed(), e => p.setAttribute('opacity', e)); await wait(300 / speed()); }
+}
+// The same total runs back along the row and down every copy's line: each copy of W_hh gets the whole sum.
+async function wBroadcast(alive) {
+  await fit(true); if (!alive() || reduced) return;
+  const R = rowGeom(), T = G.T, sp = speed(), v = (T * BW + R.xTot) / (3000 / sp);
+  const start = [R.xTot, R.y];
+  await flashBox(R.xTot, R.y, 140 * R.s, 30 * R.s, R.s); if (!alive()) return;
+  await Promise.all([...Array(T).keys()].map(async t => {
+    const c = G.N['wh' + t], end = gradPt('wh' + t);
+    const pts = [start, [R.xTot, R.track], [c.x, R.track], [c.x, R.y], end];
+    const el = fxAdd(hcPill(mkIt(fmt(G.wTot), 'tot', ''), start[0], start[1], 'flying')).firstChild;
+    await runPath(el, pts, v, { linear: true, scaleAt: (k, u) => k < 3 ? R.s : R.s + (1 - R.s) * u });
+    if (!alive()) return;
+    el.parentNode.remove();
+    const st = copyStrips(t); if (st[1]) setStrip(st[1], 'tot', fmt(G.wTot));
+    await flashBox(c.x, nTop(c) + c.sh / 2, c.w + 16, c.sh + 16, 1 / Math.max(view.k, 0.2));
+  }));
+}
+// the update, worked above the shared W_hh: new value = value - learning rate x total grad
+function upLayout() {
+  const items = [], labW = lab => lab.replace(/[_{}]/g, '').length * 6.3 + 12;
+  const pill = (txt, kind, fam, lab, src, res) => { const it = mkIt(txt, kind, fam); Object.assign(it, { lab, src, res, sw: Math.max(it.w, labW(lab)) }); items.push(it); };
+  const op = txt => items.push({ txt, kind: 'op', w: txt.length * HC_CW, sw: txt.length * HC_CW });
+  pill(fmt(G.N.wh0.val), 'v', 'wh', 'W_hh value', [0, LBH / 2 + SH / 2]);
+  op(' − '); pill(fmt(LR), 'v', '', 'learning rate'); op(' × ');
+  pill(fmt(G.wTot), 'tot', '', 'total grad', [0, LBH / 2 + SH * 1.5]);
+  op(' = '); pill(fmt(G.wNew), 'v', 'wh', 'new W_hh', null, true);
+  const W = items.reduce((a, it) => a + it.sw, 0), cy = -100;
+  let x = -W / 2;
+  items.forEach(it => { it.x = x + it.sw / 2; it.y = cy; x += it.sw; });
+  return { items, cx: 0, cy, W };
+}
+const upCalcSvg = () => { const L = upLayout(); return stepLabel(L) + hcBox(L) + L.items.map(it => hcPill(it, it.x, it.y) + hcLab(it)).join(''); };
+async function wUpdate(alive) {
+  await fit(true); if (!alive() || reduced) return;
+  const R = rowGeom(), T = G.T, sp = speed(), L = upLayout();
+  const grp = fxAdd(`<g transform="translate(${R.xTot},${R.ny}) scale(${R.s})"></g>`).firstChild;
+  const add = html => { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.innerHTML = html; grp.appendChild(g); return g; };
+  const box = add(stepLabel(L) + hcBox(L)); box.setAttribute('opacity', 0);
+  await tween(260 / sp, e => box.setAttribute('opacity', e));
+  let resEl = null;
+  for (const it of L.items) {
+    if (!alive()) return;
+    if (it.res) { resEl = add(hcPill({ ...it, txt: '' }, it.x, it.y)).firstChild; }
+    else if (it.src) { const el = add(hcPill(it, it.src[0], it.src[1], 'flying')).firstChild; await runPath(el, [it.src, [it.x, it.y]], 0.12 * sp); el.classList.remove('flying'); }
+    else { const el = add(hcPill(it, it.x, it.y)).firstChild; el.setAttribute('opacity', 0); await tween(200 / sp, e => el.setAttribute('opacity', e)); }
+    if (it.lab) { const lb = add(hcLab(it)).firstChild; lb.setAttribute('opacity', 0); await tween(160 / sp, e => lb.setAttribute('opacity', e)); }
+    await wait(90 / sp);
+  }
+  if (!alive()) return;
+  const res = L.items.find(i => i.res), rt = resEl.querySelector('text');
+  rt.textContent = res.txt; rt.setAttribute('opacity', 0);
+  await tween(300 / sp, e => rt.setAttribute('opacity', e)); if (!alive()) return;
+  await wait(300 / sp); if (!alive()) return;
+  // the new value drops into the shared W_hh...
+  const vy = LBH / 2 + SH / 2, nEl = add(hcPill(res, res.x, res.y, 'flying')).firstChild;
+  await runPath(nEl, [[res.x, res.y], [0, vy]], 0.15 * sp); if (!alive()) return;
+  nEl.parentNode.remove();
+  const tn = $('#world .tot-node');
+  if (tn) setStrip(tn.querySelectorAll('.strip')[0], 'v newv', fmt(G.wNew));
+  await wait(250 / sp); if (!alive()) return;
+  // ...and every copy takes it, ready for the next forward pass
+  const start = [R.xTot, R.ny + vy * R.s], v = (T * BW + R.xTot) / (3000 / sp);
+  await Promise.all([...Array(T).keys()].map(async t => {
+    const c = G.N['wh' + t], end = valPt('wh' + t);
+    const pts = [start, [R.xTot, R.track], [c.x, R.track], [c.x, R.y], end];
+    const el = fxAdd(hcPill(mkIt(fmt(G.wNew), 'v', 'wh'), start[0], start[1], 'flying')).firstChild;
+    await runPath(el, pts, v, { linear: true, scaleAt: (k, u) => k < 3 ? R.s : R.s + (1 - R.s) * u });
+    if (!alive()) return;
+    el.parentNode.remove();
+    const st = copyStrips(t); if (st[0]) setStrip(st[0], 'v newv', fmt(G.wNew));
+    await flashBox(c.x, nTop(c) + c.sh / 2, c.w + 16, c.sh + 16, 1 / Math.max(view.k, 0.2));
+  }));
+  if (!alive()) return;
+  await fadeNotes(2, 3, alive);
+}
+
+function startPlay() { if (!cur()) reset(); playing = true; updateButtons(); setNext(); }
+function stopPlay() { playing = false; updateButtons(); }
+let epoch = 0; // bumped by Reset so an animation in progress knows to stop
+function reset() { setPaused(false); stopPlay(); epoch++; busy = false; done = {}; sel = cur(); renderAll(); goTo(sel); }
+$('#goNext').onclick = () => { stopPlay(); setNext(); };
+$('#playAll').onclick = () => playing ? stopPlay() : startPlay();
+$('#resetAll').onclick = () => reset();
+// Replay: clear the most recently set gradient and set it again, with its animation.
+function replayLast() {
+  if (busy) return;
+  stopPlay();
+  const last = [...G.steps].reverse().find(id => done[id]);
+  if (!last) return;
+  for (const x of groupOf(last)) { delete done[x]; }
+  setNext();
+}
+$('#replayLast').onclick = replayLast;
+$('#pauseAnim').onclick = () => setPaused(!paused);
+
+function select(id) {
+  if (!G.N[id] || G.N[id].kind === 'op') return;
+  sel = id; renderAll();
+}
+function updateButtons() {
+  const c = cur();
+  const gn = $('#goNext');
+  gn.disabled = busy;
+  const cg = c && !isDeriv(c) && !isW(c) ? groupOf(c).filter(x => !done[x]) : [];
+  gn.innerHTML = !c ? 'All set \u00b7 fit view'
+    : isDeriv(c) ? `<span class="lbl">Next: </span>${derivLabel(c)} \u2192`
+    : isW(c) ? `<span class="lbl">Next: </span>${W_LABEL[c]} \u2192`
+    : cg.length > 1 ? `<span class="lbl">Set next gradients: </span><span class="tgt">${cg.map(x => H(gsym(x))).join(', ')}</span> \u2192`
+    : `<span class="lbl">Set next gradient: </span><span class="tgt">${H(gsym(c))}</span> \u2192`;
+  $('#playAll').textContent = playing ? '\u25a0 Stop' : '\u25b6 Play all';
+  const pb = $('#pauseAnim');
+  pb.textContent = paused ? '\u25b6 Resume' : '\u275a\u275a Pause';
+  pb.disabled = !paused && !busy && !playing;
+  pb.classList.toggle('primary', paused);
+  $('#resetAll').disabled = !G.steps.some(id => done[id]);
+  $('#replayLast').disabled = busy || !G.steps.some(id => done[id]);
+}
+
+/* ---------- explanations ---------- */
+// Plain-language explanations of how a gradient passes back through a x and a +, with this node's own numbers.
+const cH = t => `<span class="c-h">${H(t)}</span>`, cB = t => `<span class="c-b">${H(t)}</span>`, cW = t => `<span class="c-w">${H(t)}</span>`, cN = t => `<span class="c-n">${H(t)}</span>`;
+const gv = id => done[id] ? `<span class="num">${esc(fmt(G.N[id].g))}</span>` : '<span class="num">?</span>';
+const vv = id => `<span class="num">${esc(fmt(G.N[id].val))}</span>`;
+function explainMul(hid) {
+  const n = +hid.slice(1), h = G.N[hid], b = 'b' + n, w = 'wh' + n;
+  const viaLoss = h.feeds.find(f => f.c.startsWith('yh'));
+  let s = `<div class="kicker">The chain rule at a \u00d7</div><h2 id="modalTitle">Gradients through a multiplication</h2>`;
+  s += `<p>Suppose a node multiplies two things together: <i>out</i> = <i>a</i> \u00d7 <i>b</i>. If you nudge <i>a</i> up by a tiny amount, <i>out</i> moves by <i>b</i> times that amount. So however much the loss cares about <i>out</i>, it cares <i>b</i> times as much about <i>a</i>.</p>`;
+  s += `<div class="eqs"><i>a</i> grad = <i>out</i> grad \u00d7 <i>b</i>'s value<br><i>b</i> grad = <i>out</i> grad \u00d7 <i>a</i>'s value</div>`;
+  s += `<p>In words: <b>each input gets the parent's gradient, multiplied by the value of the <em>other</em> input.</b> The gradient flows back to both inputs, each scaled by its partner.</p>`;
+  if (n < G.T) {
+    s += `<div class="here"><div class="kicker">Here</div><p>${cB(`W_hh\u00b7h_${n}`)} = ${cW('W_hh')} \u00d7 ${cH(`h_${n}`)}, so the gradient arriving at ${cB(`W_hh\u00b7h_${n}`)} flows back to both of its inputs:</p>`;
+    s += `<div class="eqs">${cH(`h_${n}`)} grad = ${cB(`W_hh\u00b7h_${n}`)} grad \u00d7 ${cW('W_hh')} value = ${gv(b)} \u00d7 ${vv(w)}${viaLoss ? '' : ` = ${gv(hid)}`}<br>${cW(`W_hh^{(${n})}`)} grad = ${cB(`W_hh\u00b7h_${n}`)} grad \u00d7 ${cH(`h_${n}`)} value = ${gv(b)} \u00d7 ${vv(hid)} = ${gv(w)}</div>`;
+    s += `<p>That's what the box under ${cH(`h_${n}`)} shows. Because ${cW('W_hh')} is the same number at every step, every step back multiplies the gradient by that same number again.</p>`;
+  } else {
+    s += `<div class="here"><div class="kicker">Here</div><p>${cN(`W_hy\u00b7h_${n}`)} = ${cN('W_hy')} \u00d7 ${cH(`h_${n}`)}, so ${cH(`h_${n}`)}'s gradient is the prediction's gradient \u00d7 ${cN('W_hy')}'s value: ${gv(viaLoss.c)} \u00d7 ${vv(viaLoss.fid)} = ${gv(hid)}.</p>`;
+  }
+  if (h.feeds.length > 1) s += `<p>${cH(`h_${n}`)} also feeds this step's loss, so it receives a gradient from there too. When a node feeds more than one place, <b>its gradient is the sum of what comes back from each</b>.</p>`;
+  return s + '</div>';
+}
+function explainAdd(sid) {
+  const t = +sid.slice(1), sN = G.N[sid];
+  let s = `<div class="kicker">The chain rule at a +</div><h2 id="modalTitle">Gradients through an addition</h2>`;
+  s += `<p>Suppose a node adds two things: <i>out</i> = <i>a</i> + <i>b</i>. If you nudge <i>a</i> up by a tiny amount, <i>out</i> moves up by exactly that amount, no more and no less. The same goes for <i>b</i>.</p>`;
+  s += `<div class="eqs"><i>a</i> grad = <i>out</i> grad<br><i>b</i> grad = <i>out</i> grad</div>`;
+  s += `<p>In words: <b>a + passes the parent's gradient back to every input unchanged.</b> It just copies it, whatever the inputs' values are.</p>`;
+  s += `<div class="here"><div class="kicker">Here</div><p>${cN(`s_${t}`)} = ${cN(`W_xh\u00b7x_${t}`)} + ${cB(`W_hh\u00b7h_${t}`)}, so both inputs get ${cN(`s_${t}`)}'s gradient as it is:</p>`;
+  s += `<div class="eqs">${cN(`W_xh\u00b7x_${t}`)} grad = ${cN(`s_${t}`)} grad = ${gv('a' + t)}<br>${cB(`W_hh\u00b7h_${t}`)} grad = ${cN(`s_${t}`)} grad = ${gv('b' + t)}</div>`;
+  if (sN.feeds[0].fs === '1') s += `<p>With no activation, ${cN(`s_${t}`)} is passed straight on as ${cH(`h_${t + 1}`)}, so its gradient is ${cH(`h_${t + 1}`)}'s too. That's why ${cH(`h_${t + 1}`)}'s gradient arrives at ${cB(`W_hh\u00b7h_${t}`)} unchanged.</p>`;
+  else s += `<p>With tanh, ${cN(`s_${t}`)}'s own gradient is ${cH(`h_${t + 1}`)}'s gradient \u00d7 (1 \u2212 ${cH(`h_${t + 1}`)}\u00b2), the box under ${cN(`s_${t}`)}; the + then copies it to both inputs.</p>`;
+  return s + '</div>';
+}
+function openExplain(kind, id) {
+  if (!id || !G.N[id]) return;
+  $('#modalBody').innerHTML = kind === 'mul' ? explainMul(id) : explainAdd(id);
+  $('#modal').hidden = false; $('#modalX').focus();
+}
+function closeExplain() { $('#modal').hidden = true; }
+$('#modalX').onclick = closeExplain;
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeExplain(); });
+
+/* ---------- knobs ---------- */
+const knobs = { kT: ['T', 'oT', v => String(v)], kWh: ['wh', 'oWh', v => v.toFixed(2)], kWx: ['wx', 'oWx', v => v.toFixed(2)], kWy: ['wy', 'oWy', v => v.toFixed(2)] };
+function syncKnobs() {
+  for (const k in knobs) { const [f, o, show] = knobs[k]; $('#' + k).value = cfg[f]; $('#' + o).textContent = show(cfg[f]); }
+  document.querySelectorAll('#segAct button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === cfg.act));
+  document.querySelectorAll('#segLoss button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === cfg.loss));
+  document.querySelectorAll('#segMode button').forEach(b => {
+    const p = PRESETS[b.dataset.preset];
+    b.setAttribute('aria-pressed', ['wh', 'act', 'loss'].every(k => p[k] === cfg[k]) && cfg.wx === p.wx && cfg.wy === p.wy);
+  });
+}
+function setCfg(patch) { stopPlay(); cfg = Object.assign({}, cfg, patch); rebuild(); syncKnobs(); }
+for (const k in knobs) {
+  const el = $('#' + k), [f] = knobs[k];
+  el.addEventListener('input', () => setCfg({ [f]: f === 'T' ? parseInt(el.value, 10) : parseFloat(el.value) }));
+}
+$('#segAct').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCfg({ act: b.dataset.v }); });
+$('#segLoss').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCfg({ loss: b.dataset.v }); });
+$('#segMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setCfg(Object.assign({}, PRESETS[b.dataset.preset], { T: cfg.T })); } });
+$('#reseed').onclick = () => setCfg({ seed: (cfg.seed || 1) + 1 });
+
+function rebuild() {
+  setPaused(false); epoch++; done = {}; busy = false; G = build(cfg); sel = cur(); save(); renderAll();
+  fit(false);
+  if (view.k < 0.45) goTo(sel, 0.85);
+}
+
+/* ---------- glue ---------- */
+function renderAll() { renderGraph(); updateButtons(); }
+document.addEventListener('keydown', e => {
+  if (!$('#modal').hidden) { if (e.key === 'Escape') closeExplain(); return; }
+  if (e.target.closest('input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'n' || e.key === 'N') $('#goNext').click();
+  else if (e.key === 'r' || e.key === 'R') replayLast();
+  else if (e.key === 'p' || e.key === 'P') { if (paused || busy || playing) setPaused(!paused); }
+  else if (e.key === ' ') { e.preventDefault(); playing ? stopPlay() : startPlay(); }
+  else if (e.key === 'f' || e.key === 'F') fit(true);
+  else if (e.key === '+' || e.key === '=') $('#zIn').click();
+  else if (e.key === '-' || e.key === '_') $('#zOut').click();
+});
+
+sel = cur();
+syncKnobs();
+renderAll();
+nextFrame(() => { fit(false); if (sel && view.k < 0.45) goTo(sel, 0.85); });
+})();
+</script>
